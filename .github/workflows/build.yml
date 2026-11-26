@@ -1,4 +1,4 @@
-name: Build Rif Goal APK
+name: Build RifKoora Release
 
 on:
   workflow_dispatch:
@@ -26,37 +26,139 @@ jobs:
           channel: stable
 
       - name: Generate Android project
-        run: flutter create --platforms=android --project-name rifgoal .
+        run: flutter create --platforms=android --org com.rifkoora --project-name app .
 
-      - name: Add Internet permission
+      - name: Configure App Name, Internet Permission & Release Signing
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import subprocess
 
-          path = Path("android/app/src/main/AndroidManifest.xml")
-          content = path.read_text()
+          # 1. تعديل AndroidManifest.xml (إضافة الإنترنت وتغيير الاسم الظاهر إلى RifKoora)
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          manifest = manifest_path.read_text()
 
           permission = '<uses-permission android:name="android.permission.INTERNET"/>'
+          if permission not in manifest:
+              manifest = manifest.replace('<application', permission + '\n    <application', 1)
 
-          if permission not in content:
-              content = content.replace(
-                  '<application',
-                  permission + '\n    <application',
-                  1
-              )
+          import re
+          manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
+          manifest_path.write_text(manifest)
 
-          path.write_text(content)
-          print("Internet permission configured.")
+          # 2. توليد مفتاح التوقيع الرسمي (Keystore)
+          keystore_path = Path("android/app/upload-keystore.jks")
+          if not keystore_path.exists():
+              subprocess.run([
+                  "keytool", "-genkey", "-v",
+                  "-keystore", str(keystore_path),
+                  "-storetype", "JKS",
+                  "-keyalg", "RSA",
+                  "-keysize", "2048",
+                  "-validity", "10000",
+                  "-alias", "upload",
+                  "-storepass", "RifKoora2026!",
+                  "-keypass", "RifKoora2026!",
+                  "-dname", "CN=RifKoora, OU=Media, O=RifKoora, L=AlHoceima, ST=TTH, C=MA"
+              ], check=True)
+
+          # 3. إنشاء ملف key.properties
+          Path("android/key.properties").write_text(
+              "storePassword=RifKoora2026!\n"
+              "keyPassword=RifKoora2026!\n"
+              "keyAlias=upload\n"
+              "storeFile=upload-keystore.jks\n"
+          )
+
+          # 4. ربط التوقيع في build.gradle أو build.gradle.kts
+          gradle_kts = Path("android/app/build.gradle.kts")
+          gradle_groovy = Path("android/app/build.gradle")
+
+          if gradle_kts.exists():
+              content = gradle_kts.read_text()
+              signing_block = '''
+          import java.util.Properties
+          import java.io.FileInputStream
+
+          val keystoreProperties = Properties()
+          val keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+          }
+          '''
+              content = signing_block + "\n" + content
+              release_signing = '''
+              signingConfigs {
+                  create("release") {
+                      keyAlias = keystoreProperties.getProperty("keyAlias")
+                      keyPassword = keystoreProperties.getProperty("keyPassword")
+                      storeFile = file(keystoreProperties.getProperty("storeFile"))
+                      storePassword = keystoreProperties.getProperty("storePassword")
+                  }
+              }
+              '''
+              content = content.replace("buildTypes {", release_signing + "\n    buildTypes {", 1)
+              content = content.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")")
+              gradle_kts.write_text(content)
+
+          elif gradle_groovy.exists():
+              content = gradle_groovy.read_text()
+              signing_block = '''
+          def keystoreProperties = new Properties()
+          def keystorePropertiesFile = rootProject.file('key.properties')
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+          }
+          '''
+              content = signing_block + "\n" + content
+              release_signing = '''
+              signingConfigs {
+                  release {
+                      keyAlias keystoreProperties['keyAlias']
+                      keyPassword keystoreProperties['keyPassword']
+                      storeFile file(keystoreProperties['storeFile'])
+                      storePassword keystoreProperties['storePassword']
+                  }
+              }
+              '''
+              content = content.replace("buildTypes {", release_signing + "\n    buildTypes {", 1)
+              content = content.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
+              gradle_groovy.write_text(content)
+
+          print("RifKoora package, name, and release signing configured successfully.")
           PY
 
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Build release APK
+      - name: Generate App Icons (if icon exists)
+        run: |
+          if [ -f "assets/icon.png" ]; then
+            dart run flutter_launcher_icons
+          else
+            echo "No assets/icon.png found, using default icon."
+          fi
+
+      - name: Build release AAB (Google Play)
+        run: flutter build appbundle --release
+
+      - name: Build release APK (Direct Test)
         run: flutter build apk --release
 
-      - name: Upload APK
+      - name: Upload Google Play AAB
         uses: actions/upload-artifact@v4
         with:
-          name: RifGoal-APK
+          name: RifKoora-GooglePlay-AAB
+          path: build/app/outputs/bundle/release/app-release.aab
+
+      - name: Upload Direct Test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RifKoora-Test-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload Release Keystore (KEEP THIS SAFE!)
+        uses: actions/upload-artifact@v4
+        with:
+          name: RifKoora-Keystore-BACKUP
+          path: android/app/upload-keystore.jks
