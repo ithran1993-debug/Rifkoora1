@@ -2,10 +2,10 @@ import 'dart:core';
 import 'dart:async';
 import 'dart:core' as core;
 import 'package:flutter/material.dart';
+import 'ad_service.dart';
 import 'api_service.dart';
 import 'app_config.dart';
 import 'match_details_page.dart';
-
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const RifGoalApp());
