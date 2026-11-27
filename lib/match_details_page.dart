@@ -427,7 +427,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
 
   Widget _buildMatchInfoView(Map d) {
     final m = widget.match;
-    final items = >[
+    final List> items = [
       {'label': '🏆 البطولة', 'value': m['league']?.toString() ?? '-'},
       if ((d['round'] ?? '').toString().isNotEmpty)
         {'label': '📌 الجولة', 'value': d['round'].toString()},
