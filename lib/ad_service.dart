@@ -9,8 +9,12 @@ class AdService {
   static String interstitialAdUnitId = 'ca-app-pub-3940256099942544/1033173712';
 
   static Future<void> init() async {
-    await MobileAds.instance.initialize();
-    await fetchRemoteConfig();
+    try {
+      await MobileAds.instance.initialize();
+      await fetchRemoteConfig();
+    } catch (_) {
+      adsEnabled = false;
+    }
   }
 
   static Future<void> fetchRemoteConfig() async {
