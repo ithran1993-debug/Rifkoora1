@@ -96,7 +96,8 @@ class ApiService {
     if (response.statusCode != 200) {
       throw Exception('HTTP ${response.statusCode}');
     }
-    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return Map<String, dynamic>.from(
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map);
   }
 
   static Future<bool> pollLiveMatchesFrom365(
@@ -109,7 +110,8 @@ class ApiService {
     try {
       final parts = todayIso.split('-');
       final dateParam = '${parts[2]}/${parts[1]}/${parts[0]}';
-      final uri = Uri.parse('${AppConfig.proxyBaseUrl}/365/today?date=$dateParam');
+      final uri =
+          Uri.parse('${AppConfig.proxyBaseUrl}/365/today?date=$dateParam');
       final res = await http.get(uri).timeout(const Duration(seconds: 12));
 
       if (res.statusCode != 200) return false;
@@ -117,7 +119,7 @@ class ApiService {
       final games = json['games'] is List ? json['games'] as List : [];
       if (games.isEmpty) return false;
 
-      final Map<String, dynamic> gameMap = {
+      final Map gameMap = {
         for (final g in games)
           if (g is Map && g['id'] != null) g['id'].toString(): g
       };
@@ -200,15 +202,15 @@ class ApiService {
       final roundName = g['roundName']?.toString() ?? '';
 
       final membersList = g['members'] is List ? g['members'] as List : [];
-      final Map<dynamic, Map<String, dynamic>> membersMap = {};
+      final Map membersMap = {};
       for (final mem in membersList) {
         if (mem is Map && mem['id'] != null) {
-          membersMap[mem['id']] = Map<String, dynamic>.from(mem);
+          membersMap[mem['id']] = Map.from(mem);
         }
       }
 
       final rawEvents = g['events'] is List ? g['events'] as List : [];
-      final Set<dynamic> scorersIds = {};
+      final Set scorersIds = {};
       final mappedEvents = rawEvents.map((e) {
         final typeName = (e['eventType']?['name'] ?? '').toString();
         final typeId = (e['eventType']?['id'] as num?)?.toInt() ?? 0;
@@ -248,16 +250,16 @@ class ApiService {
         };
       }).toList();
 
-      Map<String, dynamic> parseLineupData(dynamic comp) {
+      Map parseLineupData(dynamic comp) {
         final lineupObj =
             comp?['lineups'] is Map ? comp['lineups'] as Map : {};
         final formation = lineupObj['formation']?.toString() ?? '';
         final members =
             lineupObj['members'] is List ? lineupObj['members'] as List : [];
 
-        final starters = >[];
-        final bench = >[];
-        Map<String, dynamic>? coach;
+        final List starters = [];
+        final List bench = [];
+        Map? coach;
 
         for (final p in members) {
           if (p is! Map) continue;
@@ -286,7 +288,7 @@ class ApiService {
                   ? 'https://imagecache.365scores.com/image/upload/f_png,w_120,h_120,c_limit,q_auto:eco,dpr_2,d_Athletes:default.png,r_max,c_thumb,g_face,z_0.65/Athletes/$athleteId'
                   : '');
 
-          final item = <String, dynamic>{
+          final Map item = {
             'id': pid,
             'number': jersey,
             'name': pName,
