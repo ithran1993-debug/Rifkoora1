@@ -28,11 +28,22 @@ jobs:
       - name: Generate Android project
         run: flutter create --platforms=android --org com.rifkoora --project-name app .
 
+      - name: Decode Fixed Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "ERROR: KEYSTORE_BASE64 secret is missing!"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          echo "Fixed keystore decoded successfully."
+
       - name: Configure App Name, Internet Permission & Release Signing
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import subprocess
+          import re
 
           # 1. تعديل AndroidManifest.xml (إضافة الإنترنت وتغيير الاسم الظاهر إلى RifKoora)
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
@@ -42,27 +53,10 @@ jobs:
           if permission not in manifest:
               manifest = manifest.replace('<application', permission + '\n    <application', 1)
 
-          import re
           manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
           manifest_path.write_text(manifest)
 
-          # 2. توليد مفتاح التوقيع الرسمي (Keystore)
-          keystore_path = Path("android/app/upload-keystore.jks")
-          if not keystore_path.exists():
-              subprocess.run([
-                  "keytool", "-genkey", "-v",
-                  "-keystore", str(keystore_path),
-                  "-storetype", "JKS",
-                  "-keyalg", "RSA",
-                  "-keysize", "2048",
-                  "-validity", "10000",
-                  "-alias", "upload",
-                  "-storepass", "RifKoora2026!",
-                  "-keypass", "RifKoora2026!",
-                  "-dname", "CN=RifKoora, OU=Media, O=RifKoora, L=AlHoceima, ST=TTH, C=MA"
-              ], check=True)
-
-          # 3. إنشاء ملف key.properties
+          # 2. إنشاء ملف key.properties المرتبط بالمفتاح الثابت
           Path("android/key.properties").write_text(
               "storePassword=RifKoora2026!\n"
               "keyPassword=RifKoora2026!\n"
@@ -70,7 +64,7 @@ jobs:
               "storeFile=upload-keystore.jks\n"
           )
 
-          # 4. ربط التوقيع في build.gradle أو build.gradle.kts
+          # 3. ربط التوقيع في build.gradle.kts أو build.gradle
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
@@ -98,7 +92,7 @@ jobs:
               }
               '''
               content = content.replace("buildTypes {", release_signing + "\n    buildTypes {", 1)
-              content = content.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")")
+              content = content.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
               gradle_kts.write_text(content)
 
           elif gradle_groovy.exists():
@@ -125,7 +119,7 @@ jobs:
               content = content.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
               gradle_groovy.write_text(content)
 
-          print("RifKoora package, name, and release signing configured successfully.")
+          print("RifKoora fixed release signing configured successfully.")
           PY
 
       - name: Get dependencies
@@ -156,9 +150,3 @@ jobs:
         with:
           name: RifKoora-Test-APK
           path: build/app/outputs/flutter-apk/app-release.apk
-
-      - name: Upload Release Keystore (KEEP THIS SAFE!)
-        uses: actions/upload-artifact@v4
-        with:
-          name: RifKoora-Keystore-BACKUP
-          path: android/app/upload-keystore.jks
