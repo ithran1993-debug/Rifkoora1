@@ -1,0 +1,95 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:http/http.dart' as http;
+
+class AdService {
+  static bool adsEnabled = false;
+  static String bannerAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
+  static String interstitialAdUnitId = 'ca-app-pub-3940256099942544/1033173712';
+
+  static Future<void> init() async {
+    await MobileAds.instance.initialize();
+    await fetchRemoteConfig();
+  }
+
+  static Future<void> fetchRemoteConfig() async {
+    try {
+      // رابط إعدادات الإعلانات من Cloudflare Worker الخاص بك
+      final response = await http
+          .get(Uri.parse('https://rifgoal-proxy.ithran1993.workers.dev/ads-config'))
+          .timeout(const Duration(seconds: 5));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final appAds = data['app_ads'];
+        if (appAds != null) {
+          adsEnabled = appAds['enabled'] == true;
+          if (appAds['banner_id'] != null && appAds['banner_id'].toString().isNotEmpty) {
+            bannerAdUnitId = appAds['banner_id'];
+          }
+          if (appAds['interstitial_id'] != null && appAds['interstitial_id'].toString().isNotEmpty) {
+            interstitialAdUnitId = appAds['interstitial_id'];
+          }
+        }
+      }
+    } catch (_) {
+      adsEnabled = false;
+    }
+  }
+}
+
+class SmartBannerAd extends StatefulWidget {
+  const SmartBannerAd({super.key});
+
+  @override
+  State<SmartBannerAd> createState() => _SmartBannerAdState();
+}
+
+class _SmartBannerAdState extends State<SmartBannerAd> {
+  BannerAd? _bannerAd;
+  bool _isLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (AdService.adsEnabled) {
+      _loadAd();
+    }
+  }
+
+  void _loadAd() {
+    _bannerAd = BannerAd(
+      adUnitId: AdService.bannerAdUnitId,
+      request: const AdRequest(),
+      size: AdSize.banner,
+      listener: BannerAdListener(
+        onAdLoaded: (ad) {
+          if (mounted) setState(() => _isLoaded = true);
+        },
+        onAdFailedToLoad: (ad, err) {
+          ad.dispose();
+        },
+      ),
+    )..load();
+  }
+
+  @override
+  void dispose() {
+    _bannerAd?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AdService.adsEnabled || !_isLoaded || _bannerAd == null) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      alignment: Alignment.center,
+      width: _bannerAd!.size.width.toDouble(),
+      height: _bannerAd!.size.height.toDouble(),
+      child: AdWidget(ad: _bannerAd!),
+    );
+  }
+}
