@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:core' as core;
 import 'package:http/http.dart' as http;
 import 'app_config.dart';
 
@@ -90,20 +89,20 @@ class ApiService {
     return raw;
   }
 
-  static Future<core.Map<String, dynamic>> fetchAppData() async {
+  static Future> fetchAppData() async {
     final uri = Uri.parse(
         '${AppConfig.dataUrl}?t=${DateTime.now().millisecondsSinceEpoch}');
     final response = await http.get(uri).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
       throw Exception('HTTP ${response.statusCode}');
     }
-    return jsonDecode(utf8.decode(response.bodyBytes)) as core.Map<String, dynamic>;
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 
   static Future<bool> pollLiveMatchesFrom365(
       List<dynamic> matches, String todayIso) async {
     final hasToday = matches.any(
-      (m) => m is core.Map && getLocalMatchDate(m, todayIso) == todayIso,
+      (m) => m is Map && getLocalMatchDate(m, todayIso) == todayIso,
     );
     if (!hasToday) return false;
 
@@ -118,14 +117,14 @@ class ApiService {
       final games = json['games'] is List ? json['games'] as List : [];
       if (games.isEmpty) return false;
 
-      final core.Map<String, dynamic> gameMap = {
+      final Map<String, dynamic> gameMap = {
         for (final g in games)
-          if (g is core.Map && g['id'] != null) g['id'].toString(): g
+          if (g is Map && g['id'] != null) g['id'].toString(): g
       };
 
       bool changed = false;
       for (final m in matches) {
-        if (m is! core.Map) continue;
+        if (m is! Map) continue;
         final g = gameMap[m['id']?.toString() ?? ''];
         if (g == null) continue;
 
@@ -172,7 +171,7 @@ class ApiService {
       if (res.statusCode != 200) return;
       final json = jsonDecode(utf8.decode(res.bodyBytes));
       final g = json['game'] ?? json;
-      if (g is! core.Map) return;
+      if (g is! Map) return;
 
       final homeComp = g['homeCompetitor'] ?? {};
       final awayComp = g['awayCompetitor'] ?? {};
@@ -191,7 +190,7 @@ class ApiService {
       }
 
       final venue =
-          g['venue'] is core.Map ? (g['venue']['name']?.toString() ?? '') : '';
+          g['venue'] is Map ? (g['venue']['name']?.toString() ?? '') : '';
       if (venue.isNotEmpty) m['stadium'] = venue;
 
       final referee =
@@ -201,10 +200,10 @@ class ApiService {
       final roundName = g['roundName']?.toString() ?? '';
 
       final membersList = g['members'] is List ? g['members'] as List : [];
-      final core.Map<dynamic, core.Map<String, dynamic>> membersMap = {};
+      final Map<dynamic, Map<String, dynamic>> membersMap = {};
       for (final mem in membersList) {
-        if (mem is core.Map && mem['id'] != null) {
-          membersMap[mem['id']] = core.Map<String, dynamic>.from(mem);
+        if (mem is Map && mem['id'] != null) {
+          membersMap[mem['id']] = Map<String, dynamic>.from(mem);
         }
       }
 
@@ -249,19 +248,19 @@ class ApiService {
         };
       }).toList();
 
-      core.Map<String, dynamic> parseLineupData(dynamic comp) {
+      Map<String, dynamic> parseLineupData(dynamic comp) {
         final lineupObj =
-            comp?['lineups'] is core.Map ? comp['lineups'] as core.Map : {};
+            comp?['lineups'] is Map ? comp['lineups'] as Map : {};
         final formation = lineupObj['formation']?.toString() ?? '';
         final members =
             lineupObj['members'] is List ? lineupObj['members'] as List : [];
 
-        final starters = <core.Map<String, dynamic>>[];
-        final bench = <core.Map<String, dynamic>>[];
-        core.Map<String, dynamic>? coach;
+        final starters = >[];
+        final bench = >[];
+        Map<String, dynamic>? coach;
 
         for (final p in members) {
-          if (p is! core.Map) continue;
+          if (p is! Map) continue;
           final pid = p['id'];
           final info = membersMap[pid] ?? {};
           final pName =
@@ -270,11 +269,11 @@ class ApiService {
               (info['jerseyNumber']?.toString() ?? '');
           final rating =
               p['ranking']?.toString() ?? p['rating']?.toString() ?? '';
-          final pos = p['position'] is core.Map
+          final pos = p['position'] is Map
               ? (p['position']['id'] as num?)?.toInt() ?? 0
               : (p['position'] as num?)?.toInt() ?? 0;
           final pitchPos =
-              p['pitchPosition'] is core.Map ? p['pitchPosition'] : null;
+              p['pitchPosition'] is Map ? p['pitchPosition'] : null;
 
           final athleteId = p['athleteId'] ?? info['athleteId'] ?? pid;
           final directImg =
