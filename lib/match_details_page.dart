@@ -7,8 +7,8 @@ class MatchDetailsPage extends StatefulWidget {
   final bool isLive;
   final String liveMinute;
   final String localTime;
-  final List<dynamic> leagueStandings;
-  final Future<void> Function() onLoadDetails;
+  final List leagueStandings;
+  final Future Function() onLoadDetails;
 
   const MatchDetailsPage({
     super.key,
@@ -36,7 +36,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future _load() async {
     await widget.onLoadDetails();
     if (!mounted) return;
     setState(() => _loadingDetails = false);
@@ -427,7 +427,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
 
   Widget _buildMatchInfoView(Map d) {
     final m = widget.match;
-    final List> items = [
+    final List items = [
       {'label': '🏆 البطولة', 'value': m['league']?.toString() ?? '-'},
       if ((d['round'] ?? '').toString().isNotEmpty)
         {'label': '📌 الجولة', 'value': d['round'].toString()},
@@ -472,13 +472,13 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(row['label']!,
+                    Text(row['label'].toString(),
                         style: const TextStyle(
                             color: AppConfig.textGray,
                             fontWeight: FontWeight.bold)),
                     Flexible(
                       child: Text(
-                        row['value']!,
+                        row['value'].toString(),
                         textAlign: TextAlign.left,
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
@@ -701,7 +701,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildPitchWidget(List<dynamic> starters, String formation) {
+  Widget _buildPitchWidget(List starters, String formation) {
     final rows = _groupPlayersIntoRows(starters, formation);
 
     return Container(
@@ -764,15 +764,14 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  List<List<dynamic>> _groupPlayersIntoRows(
-      List<dynamic> starters, String formation) {
+  List _groupPlayersIntoRows(List starters, String formation) {
     final hasCoords =
         starters.every((p) => p['pitchY'] != null && p['pitchX'] != null);
     if (hasCoords) {
-      final sorted = List<dynamic>.from(starters)
+      final sorted = List.from(starters)
         ..sort((a, b) =>
             ((b['pitchY'] as num?) ?? 0).compareTo((a['pitchY'] as num?) ?? 0));
-      final grouped = <List<dynamic>>[];
+      final List grouped = [];
       for (final p in sorted) {
         final y = (p['pitchY'] as num).toDouble();
         if (grouped.isEmpty ||
@@ -783,7 +782,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         }
       }
       for (final r in grouped) {
-        r.sort((a, b) =>
+        (r as List).sort((a, b) =>
             ((a['pitchX'] as num?) ?? 0).compareTo((b['pitchX'] as num?) ?? 0));
       }
       return grouped;
@@ -797,7 +796,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     if (parts.isNotEmpty && starters.length >= 11) {
       final gk = [starters.first];
       final outfield = starters.sublist(1);
-      final lines = <List<dynamic>>[gk];
+      final List lines = [gk];
       int cursor = 0;
       for (final count in parts) {
         final end = (cursor + count).clamp(0, outfield.length);
