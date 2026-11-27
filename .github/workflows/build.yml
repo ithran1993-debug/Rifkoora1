@@ -40,7 +40,7 @@ jobs:
           keytool -list -keystore android/app/upload-keystore.jks -alias upload -storepass RifKoora2026!
           echo "Fixed keystore decoded and verified successfully."
 
-      - name: Configure App Name, Internet Permission & Release Signing
+      - name: Configure App Name, Permissions, AdMob & Release Signing
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -56,6 +56,14 @@ jobs:
               manifest = manifest.replace('<application', permission + '\n    <application', 1)
 
           manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
+
+          # إضافة معرّف AdMob التجريبي الرسمي لمنع توقف التطبيق
+          admob_meta = '''        <meta-data
+              android:name="com.google.android.gms.ads.APPLICATION_ID"
+              android:value="ca-app-pub-3940256099942544~3347511713"/>'''
+          if "com.google.android.gms.ads.APPLICATION_ID" not in manifest:
+              manifest = manifest.replace('</application>', admob_meta + '\n    </application>', 1)
+
           manifest_path.write_text(manifest)
 
           # 2. إنشاء ملف key.properties
@@ -121,18 +129,18 @@ jobs:
               content = content.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
               gradle_groovy.write_text(content)
 
-          print("RifKoora fixed release signing configured successfully.")
+          print("RifKoora configured successfully.")
           PY
 
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Generate App Icons (if icon exists)
+      - name: Generate App Icons
         run: |
-          if [ -f "assets/icon.png" ]; then
+          if [ -f "assets/fonts/icon.png" ]; then
             dart run flutter_launcher_icons
           else
-            echo "No assets/icon.png found, using default icon."
+            echo "No assets/fonts/icon.png found, using default icon."
           fi
 
       - name: Build release AAB (Google Play)
