@@ -36,16 +36,18 @@ jobs:
             echo "ERROR: KEYSTORE_BASE64 secret is missing!"
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
-          echo "Fixed keystore decoded successfully."
+          echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > android/app/upload-keystore.jks
+          keytool -list -keystore android/app/upload-keystore.jks -alias upload -storepass RifKoora2026!
+          echo "Fixed keystore decoded and verified successfully."
 
       - name: Configure App Name, Internet Permission & Release Signing
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
+          import textwrap
 
-          # 1. تعديل AndroidManifest.xml (إضافة الإنترنت وتغيير الاسم الظاهر إلى RifKoora)
+          # 1. تعديل AndroidManifest.xml
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
           manifest = manifest_path.read_text()
 
@@ -56,7 +58,7 @@ jobs:
           manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
           manifest_path.write_text(manifest)
 
-          # 2. إنشاء ملف key.properties المرتبط بالمفتاح الثابت
+          # 2. إنشاء ملف key.properties
           Path("android/key.properties").write_text(
               "storePassword=RifKoora2026!\n"
               "keyPassword=RifKoora2026!\n"
@@ -70,51 +72,51 @@ jobs:
 
           if gradle_kts.exists():
               content = gradle_kts.read_text()
-              signing_block = '''
-          import java.util.Properties
-          import java.io.FileInputStream
+              signing_block = textwrap.dedent('''\
+                  import java.util.Properties
+                  import java.io.FileInputStream
 
-          val keystoreProperties = Properties()
-          val keystorePropertiesFile = rootProject.file("key.properties")
-          if (keystorePropertiesFile.exists()) {
-              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-          }
-          '''
-              content = signing_block + "\n" + content
-              release_signing = '''
-              signingConfigs {
-                  create("release") {
-                      keyAlias = keystoreProperties.getProperty("keyAlias")
-                      keyPassword = keystoreProperties.getProperty("keyPassword")
-                      storeFile = file(keystoreProperties.getProperty("storeFile"))
-                      storePassword = keystoreProperties.getProperty("storePassword")
+                  val keystoreProperties = Properties()
+                  val keystorePropertiesFile = rootProject.file("key.properties")
+                  if (keystorePropertiesFile.exists()) {
+                      keystoreProperties.load(FileInputStream(keystorePropertiesFile))
                   }
-              }
-              '''
+              ''')
+              content = signing_block + "\n" + content
+              release_signing = textwrap.dedent('''\
+                  signingConfigs {
+                      create("release") {
+                          keyAlias = keystoreProperties.getProperty("keyAlias")
+                          keyPassword = keystoreProperties.getProperty("keyPassword")
+                          storeFile = file(keystoreProperties.getProperty("storeFile"))
+                          storePassword = keystoreProperties.getProperty("storePassword")
+                      }
+                  }
+              ''')
               content = content.replace("buildTypes {", release_signing + "\n    buildTypes {", 1)
               content = content.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
               gradle_kts.write_text(content)
 
           elif gradle_groovy.exists():
               content = gradle_groovy.read_text()
-              signing_block = '''
-          def keystoreProperties = new Properties()
-          def keystorePropertiesFile = rootProject.file('key.properties')
-          if (keystorePropertiesFile.exists()) {
-              keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-          }
-          '''
-              content = signing_block + "\n" + content
-              release_signing = '''
-              signingConfigs {
-                  release {
-                      keyAlias keystoreProperties['keyAlias']
-                      keyPassword keystoreProperties['keyPassword']
-                      storeFile file(keystoreProperties['storeFile'])
-                      storePassword keystoreProperties['storePassword']
+              signing_block = textwrap.dedent('''\
+                  def keystoreProperties = new Properties()
+                  def keystorePropertiesFile = rootProject.file('key.properties')
+                  if (keystorePropertiesFile.exists()) {
+                      keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
                   }
-              }
-              '''
+              ''')
+              content = signing_block + "\n" + content
+              release_signing = textwrap.dedent('''\
+                  signingConfigs {
+                      release {
+                          keyAlias keystoreProperties['keyAlias']
+                          keyPassword keystoreProperties['keyPassword']
+                          storeFile file(keystoreProperties['storeFile'])
+                          storePassword keystoreProperties['storePassword']
+                      }
+                  }
+              ''')
               content = content.replace("buildTypes {", release_signing + "\n    buildTypes {", 1)
               content = content.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
               gradle_groovy.write_text(content)
