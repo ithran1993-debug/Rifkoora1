@@ -6,10 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'ad_service.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await AdService.init();
   runApp(const RifGoalApp());
+  AdService.init();
 }
 
 class RifGoalApp extends StatefulWidget {
