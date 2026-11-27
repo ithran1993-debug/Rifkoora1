@@ -6,6 +6,7 @@ import 'ad_service.dart';
 import 'api_service.dart';
 import 'app_config.dart';
 import 'match_details_page.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const RifGoalApp());
@@ -90,12 +91,12 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     'siteTitle': 'RifKoora',
     'announcement': ''
   };
-  List<dynamic> _leagues = [];
-  List<dynamic> _matches = [];
+  List _leagues = [];
+  List _matches = [];
   core.Map<String, dynamic> _standings = {};
   core.Map<String, dynamic> _topScorers = {};
-  List<dynamic> _news = [];
-  final core.Map<String, List<core.Map<String, String>>> _localNewsComments = {};
+  List _news = [];
+  final core.Map<String, List> _localNewsComments = {};
 
   late String _selectedLocalDate;
   late String _lastTodayIso;
@@ -164,7 +165,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     if (needsRebuild) setState(() {});
   }
 
-  Future<void> _loadData({bool silent = false}) async {
+  Future _loadData({bool silent = false}) async {
     if (!silent) {
       setState(() {
         _isLoading = true;
@@ -678,7 +679,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                     _selectedLocalDate)
             .toList();
 
-    final core.Map<String, List<dynamic>> grouped = {};
+    final core.Map<String, List> grouped = {};
     for (final m in displayedMatches) {
       final lg = m['league']?.toString() ?? 'بطولات متنوعة';
       grouped.putIfAbsent(lg, () => []).add(m);
@@ -868,7 +869,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     );
   }
 
-  Widget _buildLeagueCard(String leagueName, List<dynamic> leagueMatches) {
+  Widget _buildLeagueCard(String leagueName, List leagueMatches) {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
@@ -918,7 +919,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     final pulse = DateTime.now().second % 2 == 0;
     final minStr = ApiService.computeLiveMinute(m);
 
-    final meta = <String>[
+    final List meta = [
       if (channel.isNotEmpty) '📺 $channel',
       if (commentator.isNotEmpty) '🎙️ $commentator',
       if (stadium.isNotEmpty) '🏟️ $stadium',
@@ -1580,7 +1581,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
       ),
       builder: (_) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          final allComments = [
+          final List allComments = [
             ...(item['comments'] is List ? item['comments'] as List : []),
             ...(_localNewsComments[newsId] ?? []),
           ];
