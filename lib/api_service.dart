@@ -89,19 +89,18 @@ class ApiService {
     return raw;
   }
 
-  static Future> fetchAppData() async {
+  static Future fetchAppData() async {
     final uri = Uri.parse(
         '${AppConfig.dataUrl}?t=${DateTime.now().millisecondsSinceEpoch}');
     final response = await http.get(uri).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
       throw Exception('HTTP ${response.statusCode}');
     }
-    return Map<String, dynamic>.from(
-        jsonDecode(utf8.decode(response.bodyBytes)) as Map);
+    return Map.from(jsonDecode(utf8.decode(response.bodyBytes)) as Map);
   }
 
-  static Future<bool> pollLiveMatchesFrom365(
-      List<dynamic> matches, String todayIso) async {
+  static Future pollLiveMatchesFrom365(
+      List matches, String todayIso) async {
     final hasToday = matches.any(
       (m) => m is Map && getLocalMatchDate(m, todayIso) == todayIso,
     );
@@ -162,7 +161,7 @@ class ApiService {
     }
   }
 
-  static Future<void> fetchSingleMatchDetails(dynamic m) async {
+  static Future fetchSingleMatchDetails(dynamic m) async {
     final id = m['id']?.toString();
     if (id == null || id.isEmpty) return;
 
