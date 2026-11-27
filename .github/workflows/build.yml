@@ -77,7 +77,7 @@ jobs:
               "storeFile=upload-keystore.jks\n"
           )
 
-          # 3. ربط التوقيع ورفع minSdk إلى 23 وتعطيل Lint
+          # 3. ربط التوقيع ورفع minSdk إلى 23 وتعطيل R8 Minify و Lint
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
@@ -110,7 +110,10 @@ jobs:
                   }
               ''')
               content = content.replace("buildTypes {", release_signing + "\n    buildTypes {", 1)
-              content = content.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
+              content = content.replace(
+                  'signingConfig = signingConfigs.getByName("debug")',
+                  'signingConfig = signingConfigs.getByName("release")\n            isMinifyEnabled = false\n            isShrinkResources = false'
+              )
               gradle_kts.write_text(content)
 
           elif gradle_groovy.exists():
@@ -139,7 +142,10 @@ jobs:
                   }
               ''')
               content = content.replace("buildTypes {", release_signing + "\n    buildTypes {", 1)
-              content = content.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
+              content = content.replace(
+                  "signingConfig signingConfigs.debug",
+                  "signingConfig signingConfigs.release\n            minifyEnabled false\n            shrinkResources false"
+              )
               gradle_groovy.write_text(content)
 
           print("RifKoora configured successfully.")
