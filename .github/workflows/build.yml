@@ -47,17 +47,20 @@ jobs:
           import re
           import textwrap
 
-          # 1. تعديل AndroidManifest.xml
+          # 1. تعديل AndroidManifest.xml وإضافة الصلاحيات ومعرّف AdMob
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
           manifest = manifest_path.read_text()
 
-          permission = '<uses-permission android:name="android.permission.INTERNET"/>'
-          if permission not in manifest:
-              manifest = manifest.replace('<application', permission + '\n    <application', 1)
+          permissions = [
+              '<uses-permission android:name="android.permission.INTERNET"/>',
+              '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>',
+          ]
+          for perm in permissions:
+              if perm not in manifest:
+                  manifest = manifest.replace('<application', perm + '\n    <application', 1)
 
           manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
 
-          # إضافة معرّف AdMob التجريبي الرسمي
           admob_meta = '''        <meta-data
               android:name="com.google.android.gms.ads.APPLICATION_ID"
               android:value="ca-app-pub-3940256099942544~3347511713"/>'''
@@ -74,7 +77,7 @@ jobs:
               "storeFile=upload-keystore.jks\n"
           )
 
-          # 3. ربط التوقيع وتعطيل Lint في build.gradle.kts أو build.gradle
+          # 3. ربط التوقيع ورفع minSdk إلى 23 وتعطيل Lint
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
@@ -91,6 +94,7 @@ jobs:
                   }
               ''')
               content = signing_block + "\n" + content
+              content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', content)
               release_signing = textwrap.dedent('''\
                   lint {
                       checkReleaseBuilds = false
@@ -119,6 +123,7 @@ jobs:
                   }
               ''')
               content = signing_block + "\n" + content
+              content = re.sub(r'minSdk\s+flutter\.minSdkVersion', 'minSdk 23', content)
               release_signing = textwrap.dedent('''\
                   lintOptions {
                       checkReleaseBuilds false
