@@ -14,7 +14,7 @@ dependencies:
   http: ^1.2.2
   cached_network_image: ^3.4.1
   shared_preferences: ^2.3.2
-  google_mobile_ads: ^5.2.0
+  google_mobile_ads: any
 
 dev_dependencies:
   flutter_test:
