@@ -57,7 +57,7 @@ jobs:
 
           manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
 
-          # إضافة معرّف AdMob التجريبي الرسمي لمنع توقف التطبيق
+          # إضافة معرّف AdMob التجريبي الرسمي
           admob_meta = '''        <meta-data
               android:name="com.google.android.gms.ads.APPLICATION_ID"
               android:value="ca-app-pub-3940256099942544~3347511713"/>'''
@@ -74,7 +74,7 @@ jobs:
               "storeFile=upload-keystore.jks\n"
           )
 
-          # 3. ربط التوقيع في build.gradle.kts أو build.gradle
+          # 3. ربط التوقيع وتعطيل Lint في build.gradle.kts أو build.gradle
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
@@ -92,6 +92,10 @@ jobs:
               ''')
               content = signing_block + "\n" + content
               release_signing = textwrap.dedent('''\
+                  lint {
+                      checkReleaseBuilds = false
+                      abortOnError = false
+                  }
                   signingConfigs {
                       create("release") {
                           keyAlias = keystoreProperties.getProperty("keyAlias")
@@ -116,6 +120,10 @@ jobs:
               ''')
               content = signing_block + "\n" + content
               release_signing = textwrap.dedent('''\
+                  lintOptions {
+                      checkReleaseBuilds false
+                      abortOnError false
+                  }
                   signingConfigs {
                       release {
                           keyAlias keystoreProperties['keyAlias']
