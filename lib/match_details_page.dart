@@ -1,4 +1,3 @@
-import 'dart:core' as core;
 import 'package:flutter/material.dart';
 import 'app_config.dart';
 
@@ -46,7 +45,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   @override
   Widget build(BuildContext context) {
     final m = widget.match;
-    final d = m['details'] is core.Map ? m['details'] as core.Map : {};
+    final d = m['details'] is Map ? m['details'] as Map : {};
     final events = d['events'] is List ? d['events'] as List : [];
     final goalsList = events.where((e) => e['type'] == 'goal').toList();
     final status = (m['status'] ?? 'NS').toString().toUpperCase();
@@ -339,7 +338,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildSubTabBody(core.Map d) {
+  Widget _buildSubTabBody(Map d) {
     switch (_subTabIndex) {
       case 0:
         return _buildEventsView(d);
@@ -358,7 +357,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     }
   }
 
-  Widget _buildEventsView(core.Map d) {
+  Widget _buildEventsView(Map d) {
     final events = d['events'] is List ? d['events'] as List : [];
     if (events.isEmpty) {
       return const Center(
@@ -426,9 +425,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildMatchInfoView(core.Map d) {
+  Widget _buildMatchInfoView(Map d) {
     final m = widget.match;
-    final items = <core.Map<String, String>>[
+    final items = >[
       {'label': '🏆 البطولة', 'value': m['league']?.toString() ?? '-'},
       if ((d['round'] ?? '').toString().isNotEmpty)
         {'label': '📌 الجولة', 'value': d['round'].toString()},
@@ -498,14 +497,14 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildTacticalLineupView(core.Map d) {
-    final lineups = d['lineups'] is core.Map ? d['lineups'] as core.Map : {};
+  Widget _buildTacticalLineupView(Map d) {
+    final lineups = d['lineups'] is Map ? d['lineups'] as Map : {};
     final teamData =
         _selectedHomeLineup ? (lineups['home'] ?? {}) : (lineups['away'] ?? {});
     final starters =
         teamData['starters'] is List ? teamData['starters'] as List : [];
     final bench = teamData['bench'] is List ? teamData['bench'] as List : [];
-    final coach = teamData['coach'] is core.Map ? teamData['coach'] : null;
+    final coach = teamData['coach'] is Map ? teamData['coach'] : null;
     final formation = teamData['formation']?.toString() ?? '';
 
     return ListView(
@@ -947,7 +946,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildStatsView(core.Map d) {
+  Widget _buildStatsView(Map d) {
     final stats = d['stats'] is List ? d['stats'] as List : [];
     if (stats.isEmpty) {
       return const Center(
@@ -1019,7 +1018,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildH2HView(core.Map d) {
+  Widget _buildH2HView(Map d) {
     final h2h = d['h2h'] is List ? d['h2h'] as List : [];
     if (h2h.isEmpty) {
       return const Center(
