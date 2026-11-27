@@ -6,6 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'ad_service.dart';
 
+const core.Map<String, String> kImageHeaders = {
+  'User-Agent':
+      'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+  'Referer': 'https://www.365scores.com/',
+};
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const RifGoalApp());
@@ -383,9 +389,14 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
               ? (p['position']['id'] as num?)?.toInt() ?? 0
               : (p['position'] as num?)?.toInt() ?? 0;
           final pitchPos = p['pitchPosition'] is core.Map ? p['pitchPosition'] : null;
-          final photoUrl = pid != null
-              ? 'https://imagecache.365scores.com/image/upload/f_png,w_120,h_120,c_limit,q_auto:eco,dpr_2,d_Athletes:default.png,r_max,c_thumb,g_face,z_0.65/Athletes/$pid'
-              : '';
+
+          final athleteId = p['athleteId'] ?? info['athleteId'] ?? pid;
+          final directImg = (p['image'] ?? info['image'] ?? p['photo'] ?? info['photo'] ?? '').toString().trim();
+          final photoUrl = directImg.isNotEmpty
+              ? directImg
+              : (athleteId != null
+                  ? 'https://imagecache.365scores.com/image/upload/f_png,w_120,h_120,c_limit,q_auto:eco,dpr_2,d_Athletes:default.png,r_max,c_thumb,g_face,z_0.65/Athletes/$athleteId'
+                  : '');
 
           final item = <String, dynamic>{
             'id': pid,
@@ -417,7 +428,6 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
         };
       }
 
-      // المواجهات المباشرة H2H إن وُجدت في الرد
       final rawH2h = json['h2h']?['games'] is List
           ? json['h2h']['games'] as List
           : (g['h2hGames'] is List ? g['h2hGames'] as List : []);
@@ -580,11 +590,44 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                 const ListTile(
                   leading: Icon(Icons.info_outline, color: Colors.grey),
                   title: Text('إصدار التطبيق'),
-                  trailing: Text('RifKoora 4.2 Pro',
+                  trailing: Text('RifKoora 4.3 Pro',
                       style: TextStyle(color: Colors.grey)),
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // أيقونة التطبيق في الشريط العلوي
+  Widget _buildAppLogoBadge() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(9),
+      child: Image.asset(
+        'assets/fonts/icon.png',
+        width: 34,
+        height: 34,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Image.network(
+          'https://rifkoora.pages.dev/icon.png',
+          width: 34,
+          height: 34,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF14532D), Color(0xFF16A34A)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: const Icon(Icons.sports_soccer,
+                color: Colors.white, size: 20),
           ),
         ),
       ),
@@ -605,8 +648,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
         elevation: 0.5,
         title: Row(
           children: [
-            const Icon(Icons.sports_soccer, color: primaryBlue),
-            const SizedBox(width: 8),
+            _buildAppLogoBadge(),
+            const SizedBox(width: 9),
             Text(
               title,
               style: TextStyle(
@@ -1339,6 +1382,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
         width: size,
         height: size,
         fit: BoxFit.contain,
+        headers: kImageHeaders,
         errorBuilder: (_, __, ___) => CircleAvatar(
           radius: size / 2,
           backgroundColor:
@@ -1609,6 +1653,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                 final index = entry.key;
                 final r = entry.value;
                 final isLast = index == rows.length - 1;
+                final photo = (r['photo'] ?? '').toString();
 
                 return Container(
                   padding:
@@ -1673,18 +1718,25 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          CircleAvatar(
-                            radius: 18,
-                            backgroundColor: softBlue,
-                            backgroundImage: (r['photo'] != null &&
-                                    r['photo'].toString().isNotEmpty)
-                                ? NetworkImage(r['photo'].toString())
-                                : null,
-                            child: (r['photo'] == null ||
-                                    r['photo'].toString().isEmpty)
-                                ? const Icon(Icons.person,
-                                    color: primaryBlue, size: 20)
-                                : null,
+                          ClipOval(
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              color: softBlue,
+                              child: photo.isNotEmpty
+                                  ? Image.network(
+                                      photo,
+                                      fit: BoxFit.cover,
+                                      headers: kImageHeaders,
+                                      errorBuilder: (_, __, ___) => const Icon(
+                                        Icons.person,
+                                        color: primaryBlue,
+                                        size: 20,
+                                      ),
+                                    )
+                                  : const Icon(Icons.person,
+                                      color: primaryBlue, size: 20),
+                            ),
                           ),
                         ],
                       ),
@@ -1802,7 +1854,6 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     );
   }
 
-  // --- فتح صفحة تفاصيل المباراة الكاملة بالتصميم التكتيكي الجديد ---
   void _openMatchDetailsScreen(dynamic m) {
     Navigator.push(
       context,
@@ -1975,14 +2026,13 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   static const Color textDark = Color(0xFF1E293B);
   static const Color textGray = Color(0xFF64748B);
 
-  int _subTabIndex = 2; // يبدأ على التشكيلة أو الأحداث
+  int _subTabIndex = 0;
   bool _selectedHomeLineup = true;
   bool _loadingDetails = true;
 
   @override
   void initState() {
     super.initState();
-    _subTabIndex = 0; // الأحداث افتراضياً
     _load();
   }
 
@@ -2017,7 +2067,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         body: SafeArea(
           child: Column(
             children: [
-              // 1. الهيدر الداكن العلوي مطابق للتصميم
               Container(
                 color: const Color(0xFF121518),
                 padding: const EdgeInsets.only(top: 8, left: 12, right: 12),
@@ -2185,7 +2234,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                     ] else
                       const SizedBox(height: 14),
 
-                    // شريط التبويبات الفرعية
                     SizedBox(
                       height: 42,
                       child: ListView.builder(
@@ -2228,7 +2276,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                 ),
               ),
 
-              // 2. محتوى التبويب المختار
               Expanded(
                 child: _loadingDetails
                     ? const Center(
@@ -2255,10 +2302,38 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       width: 52,
       height: 52,
       fit: BoxFit.contain,
+      headers: kImageHeaders,
       errorBuilder: (_, __, ___) => const CircleAvatar(
         radius: 26,
         backgroundColor: Colors.white12,
         child: Icon(Icons.shield, color: Colors.white54, size: 28),
+      ),
+    );
+  }
+
+  Widget _playerAvatar(String? url, {double radius = 20, double iconSize = 22}) {
+    final cleanUrl = (url ?? '').trim();
+    return ClipOval(
+      child: Container(
+        width: radius * 2,
+        height: radius * 2,
+        color: const Color(0xFFE2E8F0),
+        child: cleanUrl.isNotEmpty
+            ? Image.network(
+                cleanUrl,
+                fit: BoxFit.cover,
+                headers: kImageHeaders,
+                errorBuilder: (_, __, ___) => Icon(
+                  Icons.person,
+                  color: const Color(0xFF475569),
+                  size: iconSize,
+                ),
+              )
+            : Icon(
+                Icons.person,
+                color: const Color(0xFF475569),
+                size: iconSize,
+              ),
       ),
     );
   }
@@ -2282,7 +2357,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     }
   }
 
-  // --- تبويب 1: الأحداث ---
   Widget _buildEventsView(core.Map d) {
     final events = d['events'] is List ? d['events'] as List : [];
     if (events.isEmpty) {
@@ -2351,7 +2425,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  // --- تبويب 2: التفاصيل ---
   Widget _buildMatchInfoView(core.Map d) {
     final m = widget.match;
     final items = <core.Map<String, String>>[
@@ -2421,7 +2494,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  // --- تبويب 3: التشكيلة بالملعب التكتيكي الأخضر (مطابق للصورة) ---
   Widget _buildTacticalLineupView(core.Map d) {
     final lineups = d['lineups'] is core.Map ? d['lineups'] as core.Map : {};
     final teamData =
@@ -2435,7 +2507,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        // زر التبديل بين الفريقين
         Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
@@ -2516,11 +2587,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             ),
           )
         else ...[
-          // أرضية الملعب التكتيكي الأخضر
           _buildPitchWidget(starters, formation),
           const SizedBox(height: 14),
 
-          // بطاقة المدرب
           if (coach != null) ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -2531,14 +2600,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
               ),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 22,
-                    backgroundColor: const Color(0xFFE2E8F0),
-                    backgroundImage: (coach['photo'] ?? '').toString().isNotEmpty
-                        ? NetworkImage(coach['photo'].toString())
-                        : null,
-                    child: const Icon(Icons.person, color: textGray),
-                  ),
+                  _playerAvatar(coach['photo']?.toString(), radius: 22),
                   const SizedBox(width: 12),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -2562,7 +2624,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             const SizedBox(height: 16),
           ],
 
-          // دكة البدلاء
           if (bench.isNotEmpty) ...[
             Text(
               'دكة البدلاء (${bench.length})',
@@ -2595,16 +2656,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                     ),
                     child: Row(
                       children: [
-                        CircleAvatar(
-                          radius: 18,
-                          backgroundColor: const Color(0xFFE2E8F0),
-                          backgroundImage:
-                              (b['photo'] ?? '').toString().isNotEmpty
-                                  ? NetworkImage(b['photo'].toString())
-                                  : null,
-                          child: const Icon(Icons.person,
-                              size: 18, color: textGray),
-                        ),
+                        _playerAvatar(b['photo']?.toString(),
+                            radius: 18, iconSize: 18),
                         const SizedBox(width: 10),
                         SizedBox(
                           width: 26,
@@ -2641,7 +2694,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   Widget _buildPitchWidget(List<dynamic> starters, String formation) {
-    // تقسيم اللاعبين إلى صفوف تكتيكية (هجوم -> وسط -> دفاع -> حارس)
     final rows = _groupPlayersIntoRows(starters, formation);
 
     return Container(
@@ -2660,11 +2712,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // خطوط الملعب المرسومة
           Positioned.fill(
             child: CustomPaint(painter: _FootballPitchPainter()),
           ),
-          // توزيع اللاعبين على أرضية الملعب
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
             child: Column(
@@ -2679,7 +2729,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
               }).toList(),
             ),
           ),
-          // شارة الخطة التكتيكية في الزاوية (مثل 3-4-1-2)
           if (formation.isNotEmpty)
             Positioned(
               bottom: 12,
@@ -2709,7 +2758,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
 
   List<List<dynamic>> _groupPlayersIntoRows(
       List<dynamic> starters, String formation) {
-    // إذا توفرت إحداثيات pitchY من 365Scores نرتب بها (الأعلى هجوماً ثم نزولاً للحارس)
     final hasCoords =
         starters.every((p) => p['pitchY'] != null && p['pitchX'] != null);
     if (hasCoords) {
@@ -2733,7 +2781,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       return grouped;
     }
 
-    // تقسيم احتياطي حسب الخطة (مثل 4-3-3 أو 3-4-1-2)
     final parts = formation
         .split('-')
         .map((s) => int.tryParse(s.trim()) ?? 0)
@@ -2749,10 +2796,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         lines.add(outfield.sublist(cursor, end));
         cursor = end;
       }
-      return lines.reversed.toList(); // الهجوم في الأعلى والحارس في الأسفل
+      return lines.reversed.toList();
     }
 
-    // توزيع قياسي 4-3-3
     if (starters.length >= 11) {
       return [
         starters.sublist(8, 11),
@@ -2783,7 +2829,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // صورة اللاعب الدائرية
               Container(
                 width: 42,
                 height: 42,
@@ -2797,6 +2842,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                     ? Image.network(
                         photo,
                         fit: BoxFit.cover,
+                        headers: kImageHeaders,
                         errorBuilder: (_, __, ___) => const Icon(
                           Icons.person,
                           color: Color(0xFF475569),
@@ -2806,7 +2852,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                     : const Icon(Icons.person,
                         color: Color(0xFF475569), size: 26),
               ),
-              // رقم القميص (أعلى اليمين)
               if (number.isNotEmpty)
                 Positioned(
                   top: 0,
@@ -2828,7 +2873,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                     ),
                   ),
                 ),
-              // أيقونة الهدف إن سجل اللاعب
               if (hasGoal)
                 Positioned(
                   top: 10,
@@ -2842,7 +2886,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                     child: const Text('⚽', style: TextStyle(fontSize: 10)),
                   ),
                 ),
-              // شارة التقييم الملونة (أسفل اليسار)
               if (rating.isNotEmpty)
                 Positioned(
                   bottom: 0,
@@ -2895,7 +2938,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  // --- تبويب 4: الإحصائيات بأشرطة مقارنة ملونة ---
   Widget _buildStatsView(core.Map d) {
     final stats = d['stats'] is List ? d['stats'] as List : [];
     if (stats.isEmpty) {
@@ -2969,7 +3011,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  // --- تبويب 5: المواجهات المباشرة ---
   Widget _buildH2HView(core.Map d) {
     final h2h = d['h2h'] is List ? d['h2h'] as List : [];
     if (h2h.isEmpty) {
@@ -3041,7 +3082,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  // --- تبويب 6: الترتيب المصغر للبطولة ---
   Widget _buildMiniStandingsView() {
     if (widget.leagueStandings.isEmpty) {
       return const Center(
@@ -3101,7 +3141,6 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 }
 
-// رسام خطوط ملعب كرة القدم
 class _FootballPitchPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -3129,13 +3168,11 @@ class _FootballPitchPainter extends CustomPainter {
     );
     canvas.drawRect(fieldRect, linePaint);
 
-    // خط المنتصف ودائرة المنتصف
     final midY = size.height / 2;
     canvas.drawLine(
         Offset(margin, midY), Offset(size.width - margin, midY), linePaint);
     canvas.drawCircle(Offset(size.width / 2, midY), 38, linePaint);
 
-    // منطقة الجزاء العلوية
     final boxW = size.width * 0.52;
     final boxH = size.height * 0.14;
     canvas.drawRect(
@@ -3143,7 +3180,6 @@ class _FootballPitchPainter extends CustomPainter {
       linePaint,
     );
 
-    // منطقة الجزاء السفلية
     canvas.drawRect(
       Rect.fromLTWH(
           (size.width - boxW) / 2, size.height - margin - boxH, boxW, boxH),
