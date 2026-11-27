@@ -4,8 +4,11 @@ import 'dart:core';
 import 'dart:core' as core;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'ad_service.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AdService.init();
   runApp(const RifGoalApp());
 }
 
@@ -619,6 +622,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                         ],
                       ),
           ),
+          const SmartBannerAd(),
         ],
       ),
       bottomNavigationBar: BottomNavigationBar(
