@@ -785,9 +785,12 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         .where((n) => n > 0)
         .toList();
 
-    if (parts.isNotEmpty && starters.length >= 11) {
-      final gk = [starters.first];
-      final outfield = starters.sublist(1);
+    final gkList = starters.where((p) => p['position'] == 1).toList();
+    final gk = gkList.isNotEmpty ? [gkList.first] : [starters.first];
+    final outfield =
+        starters.where((p) => p['id'] != gk.first['id']).toList();
+
+    if (parts.isNotEmpty && outfield.length >= 10) {
       final List lines = [gk];
       int cursor = 0;
       for (final count in parts) {
@@ -802,12 +805,12 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       return lines.reversed.toList();
     }
 
-    if (starters.length >= 11) {
+    if (outfield.length >= 10) {
       return [
-        starters.sublist(8, 11),
-        starters.sublist(5, 8),
-        starters.sublist(1, 5),
-        [starters[0]],
+        outfield.sublist(7, 10),
+        outfield.sublist(4, 7),
+        outfield.sublist(0, 4),
+        gk,
       ];
     }
     return [starters];
