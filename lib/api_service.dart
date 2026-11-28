@@ -161,6 +161,57 @@ class ApiService {
     }
   }
 
+  static List _extractStatsList(dynamic rawStats) {
+    if (rawStats is! List) return [];
+    final List out = [];
+    for (final s in rawStats) {
+      if (s is! Map) continue;
+      if (s['statistics'] is List) {
+        for (final sub in (s['statistics'] as List)) {
+          if (sub is Map) {
+            out.add({
+              'title': sub['name'] ?? sub['title'] ?? '',
+              'home': sub['homeValue'] ?? sub['home'] ?? '0',
+              'away': sub['awayValue'] ?? sub['away'] ?? '0',
+            });
+          }
+        }
+      } else {
+        out.add({
+          'title': s['name'] ?? s['title'] ?? '',
+          'home': s['homeValue'] ?? s['home'] ?? '0',
+          'away': s['awayValue'] ?? s['away'] ?? '0',
+        });
+      }
+    }
+    return out;
+  }
+
+  static List _extractH2hList(dynamic json, dynamic g) {
+    List rawH2h = [];
+    if (json is Map && json['h2h'] is Map && json['h2h']['games'] is List) {
+      rawH2h = json['h2h']['games'] as List;
+    } else if (json is Map && json['games'] is List) {
+      rawH2h = json['games'] as List;
+    } else if (g is Map && g['h2hGames'] is List) {
+      rawH2h = g['h2hGames'] as List;
+    } else if (g is Map && g['headToHead'] is Map && g['headToHead']['games'] is List) {
+      rawH2h = g['headToHead']['games'] as List;
+    }
+
+    return rawH2h.take(8).map((hg) {
+      final hc = hg['homeCompetitor'] ?? {};
+      final ac = hg['awayCompetitor'] ?? {};
+      return {
+        'home': hc['name'] ?? '',
+        'away': ac['name'] ?? '',
+        'scoreHome': hc['score'] ?? 0,
+        'scoreAway': ac['score'] ?? 0,
+        'date': (hg['startTime'] ?? '').toString().split('T').first,
+      };
+    }).toList();
+  }
+
   static Future fetchSingleMatchDetails(dynamic m) async {
     final id = m['id']?.toString();
     if (id == null || id.isEmpty) return;
@@ -171,11 +222,11 @@ class ApiService {
 
       if (res.statusCode != 200) return;
       final json = jsonDecode(utf8.decode(res.bodyBytes));
-      final g = json['game'] ?? json;
+      final g = (json is Map && json['game'] is Map) ? json['game'] : json;
       if (g is! Map) return;
 
-      final homeComp = g['homeCompetitor'] ?? {};
-      final awayComp = g['awayCompetitor'] ?? {};
+      final homeComp = g['homeCompetitor'] is Map ? g['homeCompetitor'] : {};
+      final awayComp = g['awayCompetitor'] is Map ? g['awayCompetitor'] : {};
       final homeId = homeComp['id'];
       final statusGroup = g['statusGroup'];
 
@@ -240,18 +291,43 @@ class ApiService {
         };
       }).toList();
 
-      final rawStats = g['statistics'] is List ? g['statistics'] as List : [];
-      final mappedStats = rawStats.map((s) {
-        return {
-          'title': s['name'] ?? '',
-          'home': s['homeValue'] ?? '0',
-          'away': s['awayValue'] ?? '0',
-        };
-      }).toList();
+      List mappedStats = _extractStatsList(
+          g['statistics'] ?? (json is Map ? json['statistics'] : null));
+      List mappedH2h = _extractH2hList(json, g);
+
+      // جلب الإحصائيات والمواجهات المباشرة من مسار 365Scores المباشر إن لم تتوفر في الرد الأول
+      if (mappedStats.isEmpty) {
+        try {
+          final statsUri = Uri.parse(
+              'https://webws.365scores.com/web/games/stats/?appTypeId=5&langId=27&timezoneName=Africa/Casablanca&userCountryId=132&games=$id');
+          final sRes = await http
+              .get(statsUri, headers: AppConfig.imageHeaders)
+              .timeout(const Duration(seconds: 8));
+          if (sRes.statusCode == 200) {
+            final sJson = jsonDecode(utf8.decode(sRes.bodyBytes));
+            mappedStats = _extractStatsList(
+                sJson['statistics'] ?? sJson['games']?[0]?['statistics']);
+          }
+        } catch (_) {}
+      }
+
+      if (mappedH2h.isEmpty) {
+        try {
+          final h2hUri = Uri.parse(
+              'https://webws.365scores.com/web/games/h2h/?appTypeId=5&langId=27&timezoneName=Africa/Casablanca&userCountryId=132&gameId=$id');
+          final hRes = await http
+              .get(h2hUri, headers: AppConfig.imageHeaders)
+              .timeout(const Duration(seconds: 8));
+          if (hRes.statusCode == 200) {
+            final hJson = jsonDecode(utf8.decode(hRes.bodyBytes));
+            mappedH2h = _extractH2hList(hJson, null);
+          }
+        } catch (_) {}
+      }
 
       Map parseLineupData(dynamic comp) {
         final lineupObj =
-            comp?['lineups'] is Map ? comp['lineups'] as Map : {};
+            comp is Map && comp['lineups'] is Map ? comp['lineups'] as Map : {};
         final formation = lineupObj['formation']?.toString() ?? '';
         final members =
             lineupObj['members'] is List ? lineupObj['members'] as List : [];
@@ -273,8 +349,6 @@ class ApiService {
           final pos = p['position'] is Map
               ? (p['position']['id'] as num?)?.toInt() ?? 0
               : (p['position'] as num?)?.toInt() ?? 0;
-          final pitchPos =
-              p['pitchPosition'] is Map ? p['pitchPosition'] : null;
 
           final athleteId = p['athleteId'] ?? info['athleteId'] ?? pid;
           final directImg =
@@ -293,8 +367,6 @@ class ApiService {
             'name': pName,
             'rating': rating,
             'position': pos,
-            'pitchX': pitchPos?['x'],
-            'pitchY': pitchPos?['y'],
             'photo': photoUrl,
             'hasGoal': scorersIds.contains(pid),
           };
@@ -316,21 +388,6 @@ class ApiService {
           'coach': coach,
         };
       }
-
-      final rawH2h = json['h2h']?['games'] is List
-          ? json['h2h']['games'] as List
-          : (g['h2hGames'] is List ? g['h2hGames'] as List : []);
-      final mappedH2h = rawH2h.take(6).map((hg) {
-        final hc = hg['homeCompetitor'] ?? {};
-        final ac = hg['awayCompetitor'] ?? {};
-        return {
-          'home': hc['name'] ?? '',
-          'away': ac['name'] ?? '',
-          'scoreHome': hc['score'] ?? 0,
-          'scoreAway': ac['score'] ?? 0,
-          'date': (hg['startTime'] ?? '').toString().split('T').first,
-        };
-      }).toList();
 
       m['details'] = {
         'stadium': venue,
