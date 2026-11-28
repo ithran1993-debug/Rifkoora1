@@ -37,7 +37,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   Future _load() async {
-    await widget.onLoadDetails();
+    try {
+      await widget.onLoadDetails();
+    } catch (_) {}
     if (!mounted) return;
     setState(() => _loadingDetails = false);
   }
@@ -91,7 +93,14 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 48),
+                        IconButton(
+                          icon: const Icon(Icons.refresh,
+                              color: Colors.white70, size: 20),
+                          onPressed: () {
+                            setState(() => _loadingDetails = true);
+                            _load();
+                          },
+                        ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -499,12 +508,13 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
 
   Widget _buildTacticalLineupView(Map d) {
     final lineups = d['lineups'] is Map ? d['lineups'] as Map : {};
-    final teamData =
-        _selectedHomeLineup ? (lineups['home'] ?? {}) : (lineups['away'] ?? {});
+    final teamData = _selectedHomeLineup
+        ? (lineups['home'] is Map ? lineups['home'] as Map : {})
+        : (lineups['away'] is Map ? lineups['away'] as Map : {});
     final starters =
         teamData['starters'] is List ? teamData['starters'] as List : [];
     final bench = teamData['bench'] is List ? teamData['bench'] as List : [];
-    final coach = teamData['coach'] is Map ? teamData['coach'] : null;
+    final coach = teamData['coach'] is Map ? teamData['coach'] as Map : null;
     final formation = teamData['formation']?.toString() ?? '';
 
     return ListView(
@@ -668,7 +678,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                         SizedBox(
                           width: 26,
                           child: Text(
-                            '${b['number']}',
+                            '${b['number'] ?? ''}',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               color: AppConfig.primaryBlue,
@@ -705,7 +715,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     final rows = _groupPlayersIntoRows(starters, formation);
 
     return Container(
-      height: 440,
+      constraints: const BoxConstraints(minHeight: 430),
       decoration: BoxDecoration(
         color: const Color(0xFF3B7A57),
         borderRadius: BorderRadius.circular(16),
@@ -724,26 +734,30 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             child: CustomPaint(painter: _FootballPitchPainter()),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 4),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisSize: MainAxisSize.min,
               children: rows.map((rowPlayers) {
-                return Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: rowPlayers
-                      .map((p) => Expanded(child: _buildPlayerNode(p)))
-                      .toList(),
+                final list = rowPlayers is List ? rowPlayers : [];
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: list
+                        .map((p) => Flexible(child: _buildPlayerNode(p)))
+                        .toList(),
+                  ),
                 );
               }).toList(),
             ),
           ),
           if (formation.isNotEmpty)
             Positioned(
-              bottom: 12,
-              right: 12,
+              bottom: 10,
+              right: 10,
               child: Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: Colors.black.withOpacity(0.45),
                   borderRadius: BorderRadius.circular(8),
@@ -754,7 +768,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
-                    fontSize: 13,
+                    fontSize: 12.5,
                   ),
                 ),
               ),
@@ -765,43 +779,25 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   List _groupPlayersIntoRows(List starters, String formation) {
-    final hasCoords =
-        starters.every((p) => p['pitchY'] != null && p['pitchX'] != null);
-    if (hasCoords) {
-      final sorted = List.from(starters)
-        ..sort((a, b) =>
-            ((b['pitchY'] as num?) ?? 0).compareTo((a['pitchY'] as num?) ?? 0));
-      final List grouped = [];
-      for (final p in sorted) {
-        final y = (p['pitchY'] as num).toDouble();
-        if (grouped.isEmpty ||
-            ((grouped.last.first['pitchY'] as num).toDouble() - y).abs() > 12) {
-          grouped.add([p]);
-        } else {
-          grouped.last.add(p);
-        }
-      }
-      for (final r in grouped) {
-        (r as List).sort((a, b) =>
-            ((a['pitchX'] as num?) ?? 0).compareTo((b['pitchX'] as num?) ?? 0));
-      }
-      return grouped;
-    }
-
     final parts = formation
         .split('-')
         .map((s) => int.tryParse(s.trim()) ?? 0)
         .where((n) => n > 0)
         .toList();
+
     if (parts.isNotEmpty && starters.length >= 11) {
       final gk = [starters.first];
       final outfield = starters.sublist(1);
       final List lines = [gk];
       int cursor = 0;
       for (final count in parts) {
+        if (cursor >= outfield.length) break;
         final end = (cursor + count).clamp(0, outfield.length);
         lines.add(outfield.sublist(cursor, end));
         cursor = end;
+      }
+      if (cursor < outfield.length) {
+        lines.add(outfield.sublist(cursor));
       }
       return lines.reversed.toList();
     }
@@ -819,105 +815,108 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
 
   Widget _buildPlayerNode(dynamic p) {
     final name = (p['name'] ?? '').toString().trim();
-    final shortName = name.split(' ').length > 2
-        ? '${name.split(' ').first} ${name.split(' ').last}'
-        : name;
+    final parts = name.split(' ');
+    final shortName =
+        parts.length > 2 ? '${parts.first} ${parts.last}' : name;
     final number = p['number']?.toString() ?? '';
     final rating = p['rating']?.toString() ?? '';
     final photo = p['photo']?.toString() ?? '';
     final hasGoal = p['hasGoal'] == true;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: 58,
-          height: 46,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white,
-                  border: Border.all(color: Colors.white, width: 1.5),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 56,
+            height: 44,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: photo.isNotEmpty
+                      ? Image.network(
+                          photo,
+                          fit: BoxFit.cover,
+                          headers: AppConfig.imageHeaders,
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Icons.person,
+                            color: Color(0xFF475569),
+                            size: 24,
+                          ),
+                        )
+                      : const Icon(Icons.person,
+                          color: Color(0xFF475569), size: 24),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: photo.isNotEmpty
-                    ? Image.network(
-                        photo,
-                        fit: BoxFit.cover,
-                        headers: AppConfig.imageHeaders,
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.person,
-                          color: Color(0xFF475569),
-                          size: 26,
+                if (number.isNotEmpty)
+                  Positioned(
+                    top: 0,
+                    right: 2,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.75),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        number,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
                         ),
-                      )
-                    : const Icon(Icons.person,
-                        color: Color(0xFF475569), size: 26),
-              ),
-              if (number.isNotEmpty)
-                Positioned(
-                  top: 0,
-                  right: 2,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.75),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      number,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
-                ),
-              if (hasGoal)
-                Positioned(
-                  top: 10,
-                  left: 0,
-                  child: Container(
-                    padding: const EdgeInsets.all(1),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
+                if (hasGoal)
+                  Positioned(
+                    top: 10,
+                    left: 0,
+                    child: Container(
+                      padding: const EdgeInsets.all(1),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Text('⚽', style: TextStyle(fontSize: 10)),
                     ),
-                    child: const Text('⚽', style: TextStyle(fontSize: 10)),
                   ),
-                ),
-              if (rating.isNotEmpty)
-                Positioned(
-                  bottom: 0,
-                  left: 2,
-                  child: _ratingBadge(rating),
-                ),
-            ],
+                if (rating.isNotEmpty)
+                  Positioned(
+                    bottom: 0,
+                    left: 2,
+                    child: _ratingBadge(rating),
+                  ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          shortName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 10.5,
-            fontWeight: FontWeight.bold,
-            shadows: [
-              Shadow(color: Colors.black87, blurRadius: 3),
-            ],
+          const SizedBox(height: 2),
+          Text(
+            shortName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              shadows: [
+                Shadow(color: Colors.black87, blurRadius: 3),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -938,7 +937,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         ratingStr,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 9.5,
+          fontSize: 9,
           fontWeight: FontWeight.bold,
         ),
       ),
