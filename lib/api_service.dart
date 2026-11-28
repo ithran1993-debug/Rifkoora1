@@ -222,7 +222,6 @@ class ApiService {
       }).toList();
     }
 
-    // بحث احتياطي في سجل المباريات المحمّلة بين نفس الفريقين
     final hName = (currentMatch['home'] ?? '').toString().trim();
     final aName = (currentMatch['away'] ?? '').toString().trim();
     if (hName.isNotEmpty && aName.isNotEmpty && _cachedAllMatches.isNotEmpty) {
@@ -253,6 +252,23 @@ class ApiService {
   static Future fetchSingleMatchDetails(dynamic m) async {
     final id = m['id']?.toString();
     if (id == null || id.isEmpty) return;
+
+    final existingDetails = m['details'] is Map ? m['details'] as Map : {};
+    final hasManualEvents = existingDetails['events'] is List &&
+        (existingDetails['events'] as List).isNotEmpty;
+    final hasManualStats = existingDetails['stats'] is List &&
+        (existingDetails['stats'] as List).isNotEmpty;
+    final hasManualH2h = existingDetails['h2h'] is List &&
+        (existingDetails['h2h'] as List).isNotEmpty;
+    final hasManualLineups = existingDetails['lineups'] is Map &&
+        ((existingDetails['lineups']['home']?['starters'] as List?)
+                ?.isNotEmpty ==
+            true);
+
+    if ((hasManualEvents || hasManualStats || hasManualLineups) &&
+        (m['status'] ?? 'NS').toString().toUpperCase() != 'LIVE') {
+      return;
+    }
 
     try {
       final uri = Uri.parse('${AppConfig.proxyBaseUrl}/365/match?id=$id');
@@ -333,7 +349,6 @@ class ApiService {
           g['statistics'] ?? (json is Map ? json['statistics'] : null));
       List mappedH2h = _extractH2hList(json, g, m);
 
-      // محاولة جلب الإحصائيات والمواجهات عبر البروكسي إذا لم تأت في الرد الأساسي
       if (mappedStats.isEmpty) {
         try {
           final statsUri =
@@ -373,7 +388,6 @@ class ApiService {
         final List bench = [];
         Map? coach;
 
-        // استخراج المدرب من كائن المدرب الصحيح وليس من قائمة اللاعبين
         final rawCoach = lineupObj['coach'] ??
             (comp is Map ? comp['coach'] : null) ??
             (lineupObj['manager']);
@@ -413,7 +427,6 @@ class ApiService {
           final rating =
               p['ranking']?.toString() ?? p['rating']?.toString() ?? '';
 
-          // استخراج المركز الصحيح: 1=حارس، 2=دفاع، 3=وسط، 4=هجوم
           int pos = 0;
           if (p['position'] is Map) {
             pos = (p['position']['id'] as num?)?.toInt() ?? 0;
@@ -428,7 +441,6 @@ class ApiService {
           final pitchPos =
               p['pitchPosition'] is Map ? p['pitchPosition'] : null;
 
-          // استخراج معرّف الصورة الصحيح (athleteId من membersMap أولاً)
           final athleteId = info['athleteId'] ?? p['athleteId'] ?? pid;
           final directImg =
               (info['image'] ?? p['image'] ?? info['photo'] ?? p['photo'] ?? '')
@@ -460,7 +472,6 @@ class ApiService {
           }
         }
 
-        // ترتيب الأساسيين حسب المركز (1=حارس، 2=دفاع، 3=وسط، 4=هجوم) ثم إحداثيات الملعب
         starters.sort((a, b) {
           final posA = (a['position'] as int?) ?? 9;
           final posB = (b['position'] as int?) ?? 9;
@@ -480,17 +491,33 @@ class ApiService {
         };
       }
 
+      final parsedHomeLineup = parseLineupData(homeComp);
+      final parsedAwayLineup = parseLineupData(awayComp);
+
       m['details'] = {
-        'stadium': venue,
-        'referee': referee,
-        'round': roundName,
-        'events': mappedEvents,
-        'stats': mappedStats,
-        'h2h': mappedH2h,
-        'lineups': {
-          'home': parseLineupData(homeComp),
-          'away': parseLineupData(awayComp),
-        },
+        'stadium': venue.isNotEmpty ? venue : (existingDetails['stadium'] ?? ''),
+        'referee':
+            referee.isNotEmpty ? referee : (existingDetails['referee'] ?? ''),
+        'round':
+            roundName.isNotEmpty ? roundName : (existingDetails['round'] ?? ''),
+        'events': mappedEvents.isNotEmpty
+            ? mappedEvents
+            : (existingDetails['events'] ?? []),
+        'stats': mappedStats.isNotEmpty
+            ? mappedStats
+            : (existingDetails['stats'] ?? []),
+        'h2h':
+            mappedH2h.isNotEmpty ? mappedH2h : (existingDetails['h2h'] ?? []),
+        'lineups': (parsedHomeLineup['starters'] as List).isNotEmpty
+            ? {
+                'home': parsedHomeLineup,
+                'away': parsedAwayLineup,
+              }
+            : (existingDetails['lineups'] ??
+                {
+                  'home': parsedHomeLineup,
+                  'away': parsedAwayLineup,
+                }),
       };
     } catch (_) {}
   }
