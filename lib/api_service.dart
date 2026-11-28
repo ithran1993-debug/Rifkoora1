@@ -3,6 +3,8 @@ import 'package:http/http.dart' as http;
 import 'app_config.dart';
 
 class ApiService {
+  static List _cachedAllMatches = [];
+
   static DateTime? parseMatchStart(dynamic m) {
     final ts = m['timestamp']?.toString() ?? '';
     if (ts.isNotEmpty) {
@@ -96,11 +98,16 @@ class ApiService {
     if (response.statusCode != 200) {
       throw Exception('HTTP ${response.statusCode}');
     }
-    return Map.from(jsonDecode(utf8.decode(response.bodyBytes)) as Map);
+    final data = Map.from(jsonDecode(utf8.decode(response.bodyBytes)) as Map);
+    if (data['matches'] is List) {
+      _cachedAllMatches = data['matches'] as List;
+    }
+    return data;
   }
 
   static Future pollLiveMatchesFrom365(
       List matches, String todayIso) async {
+    _cachedAllMatches = matches;
     final hasToday = matches.any(
       (m) => m is Map && getLocalMatchDate(m, todayIso) == todayIso,
     );
@@ -187,7 +194,7 @@ class ApiService {
     return out;
   }
 
-  static List _extractH2hList(dynamic json, dynamic g) {
+  static List _extractH2hList(dynamic json, dynamic g, dynamic currentMatch) {
     List rawH2h = [];
     if (json is Map && json['h2h'] is Map && json['h2h']['games'] is List) {
       rawH2h = json['h2h']['games'] as List;
@@ -195,21 +202,52 @@ class ApiService {
       rawH2h = json['games'] as List;
     } else if (g is Map && g['h2hGames'] is List) {
       rawH2h = g['h2hGames'] as List;
-    } else if (g is Map && g['headToHead'] is Map && g['headToHead']['games'] is List) {
+    } else if (g is Map &&
+        g['headToHead'] is Map &&
+        g['headToHead']['games'] is List) {
       rawH2h = g['headToHead']['games'] as List;
     }
 
-    return rawH2h.take(8).map((hg) {
-      final hc = hg['homeCompetitor'] ?? {};
-      final ac = hg['awayCompetitor'] ?? {};
-      return {
-        'home': hc['name'] ?? '',
-        'away': ac['name'] ?? '',
-        'scoreHome': hc['score'] ?? 0,
-        'scoreAway': ac['score'] ?? 0,
-        'date': (hg['startTime'] ?? '').toString().split('T').first,
-      };
-    }).toList();
+    if (rawH2h.isNotEmpty) {
+      return rawH2h.take(8).map((hg) {
+        final hc = hg['homeCompetitor'] ?? {};
+        final ac = hg['awayCompetitor'] ?? {};
+        return {
+          'home': hc['name'] ?? '',
+          'away': ac['name'] ?? '',
+          'scoreHome': hc['score'] ?? 0,
+          'scoreAway': ac['score'] ?? 0,
+          'date': (hg['startTime'] ?? '').toString().split('T').first,
+        };
+      }).toList();
+    }
+
+    // بحث احتياطي في سجل المباريات المحمّلة بين نفس الفريقين
+    final hName = (currentMatch['home'] ?? '').toString().trim();
+    final aName = (currentMatch['away'] ?? '').toString().trim();
+    if (hName.isNotEmpty && aName.isNotEmpty && _cachedAllMatches.isNotEmpty) {
+      final past = _cachedAllMatches.where((item) {
+        if (item is! Map) return false;
+        if (item['id'] == currentMatch['id']) return false;
+        final st = (item['status'] ?? '').toString().toUpperCase();
+        if (st != 'FT') return false;
+        final ih = (item['home'] ?? '').toString().trim();
+        final ia = (item['away'] ?? '').toString().trim();
+        return (ih == hName && ia == aName) || (ih == aName && ia == hName);
+      }).toList();
+
+      return past.take(6).map((pm) {
+        return {
+          'home': pm['home'] ?? '',
+          'away': pm['away'] ?? '',
+          'scoreHome': pm['scoreHome'] ?? 0,
+          'scoreAway': pm['scoreAway'] ?? 0,
+          'date': pm['date'] ?? '',
+        };
+      }).toList();
+    }
+
+    return [];
   }
 
   static Future fetchSingleMatchDetails(dynamic m) async {
@@ -293,34 +331,33 @@ class ApiService {
 
       List mappedStats = _extractStatsList(
           g['statistics'] ?? (json is Map ? json['statistics'] : null));
-      List mappedH2h = _extractH2hList(json, g);
+      List mappedH2h = _extractH2hList(json, g, m);
 
-      // جلب الإحصائيات والمواجهات المباشرة من مسار 365Scores المباشر إن لم تتوفر في الرد الأول
+      // محاولة جلب الإحصائيات والمواجهات عبر البروكسي إذا لم تأت في الرد الأساسي
       if (mappedStats.isEmpty) {
         try {
-          final statsUri = Uri.parse(
-              'https://webws.365scores.com/web/games/stats/?appTypeId=5&langId=27&timezoneName=Africa/Casablanca&userCountryId=132&games=$id');
-          final sRes = await http
-              .get(statsUri, headers: AppConfig.imageHeaders)
-              .timeout(const Duration(seconds: 8));
+          final statsUri =
+              Uri.parse('${AppConfig.proxyBaseUrl}/365/stats?id=$id');
+          final sRes =
+              await http.get(statsUri).timeout(const Duration(seconds: 8));
           if (sRes.statusCode == 200) {
             final sJson = jsonDecode(utf8.decode(sRes.bodyBytes));
-            mappedStats = _extractStatsList(
-                sJson['statistics'] ?? sJson['games']?[0]?['statistics']);
+            mappedStats = _extractStatsList(sJson['statistics'] ??
+                (sJson['games'] is List && (sJson['games'] as List).isNotEmpty
+                    ? (sJson['games'] as List).first['statistics']
+                    : null));
           }
         } catch (_) {}
       }
 
       if (mappedH2h.isEmpty) {
         try {
-          final h2hUri = Uri.parse(
-              'https://webws.365scores.com/web/games/h2h/?appTypeId=5&langId=27&timezoneName=Africa/Casablanca&userCountryId=132&gameId=$id');
-          final hRes = await http
-              .get(h2hUri, headers: AppConfig.imageHeaders)
-              .timeout(const Duration(seconds: 8));
+          final h2hUri = Uri.parse('${AppConfig.proxyBaseUrl}/365/h2h?id=$id');
+          final hRes =
+              await http.get(h2hUri).timeout(const Duration(seconds: 8));
           if (hRes.statusCode == 200) {
             final hJson = jsonDecode(utf8.decode(hRes.bodyBytes));
-            mappedH2h = _extractH2hList(hJson, null);
+            mappedH2h = _extractH2hList(hJson, null, m);
           }
         } catch (_) {}
       }
@@ -336,6 +373,35 @@ class ApiService {
         final List bench = [];
         Map? coach;
 
+        // استخراج المدرب من كائن المدرب الصحيح وليس من قائمة اللاعبين
+        final rawCoach = lineupObj['coach'] ??
+            (comp is Map ? comp['coach'] : null) ??
+            (lineupObj['manager']);
+        if (rawCoach is Map) {
+          final cid = rawCoach['id'];
+          final cInfo = membersMap[cid] ?? {};
+          final cName = (rawCoach['name'] ?? cInfo['name'] ?? '').toString();
+          final cAthleteId =
+              rawCoach['athleteId'] ?? cInfo['athleteId'] ?? cid;
+          final cDirectImg = (rawCoach['image'] ??
+                  cInfo['image'] ??
+                  rawCoach['photo'] ??
+                  cInfo['photo'] ??
+                  '')
+              .toString()
+              .trim();
+          if (cName.isNotEmpty) {
+            coach = {
+              'name': cName,
+              'photo': cDirectImg.isNotEmpty
+                  ? cDirectImg
+                  : (cAthleteId != null
+                      ? 'https://imagecache.365scores.com/image/upload/f_png,w_120,h_120,c_limit,q_auto:eco,dpr_2,d_Athletes:default.png,r_max,c_thumb,g_face,z_0.65/Athletes/$cAthleteId'
+                      : ''),
+            };
+          }
+        }
+
         for (final p in members) {
           if (p is! Map) continue;
           final pid = p['id'];
@@ -346,13 +412,26 @@ class ApiService {
               (info['jerseyNumber']?.toString() ?? '');
           final rating =
               p['ranking']?.toString() ?? p['rating']?.toString() ?? '';
-          final pos = p['position'] is Map
-              ? (p['position']['id'] as num?)?.toInt() ?? 0
-              : (p['position'] as num?)?.toInt() ?? 0;
 
-          final athleteId = p['athleteId'] ?? info['athleteId'] ?? pid;
+          // استخراج المركز الصحيح: 1=حارس، 2=دفاع، 3=وسط، 4=هجوم
+          int pos = 0;
+          if (p['position'] is Map) {
+            pos = (p['position']['id'] as num?)?.toInt() ?? 0;
+          } else if (p['position'] is num) {
+            pos = (p['position'] as num).toInt();
+          } else if (info['position'] is Map) {
+            pos = (info['position']['id'] as num?)?.toInt() ?? 0;
+          } else if (info['position'] is num) {
+            pos = (info['position'] as num).toInt();
+          }
+
+          final pitchPos =
+              p['pitchPosition'] is Map ? p['pitchPosition'] : null;
+
+          // استخراج معرّف الصورة الصحيح (athleteId من membersMap أولاً)
+          final athleteId = info['athleteId'] ?? p['athleteId'] ?? pid;
           final directImg =
-              (p['image'] ?? info['image'] ?? p['photo'] ?? info['photo'] ?? '')
+              (info['image'] ?? p['image'] ?? info['photo'] ?? p['photo'] ?? '')
                   .toString()
                   .trim();
           final photoUrl = directImg.isNotEmpty
@@ -367,6 +446,8 @@ class ApiService {
             'name': pName,
             'rating': rating,
             'position': pos,
+            'pitchX': pitchPos?['x'],
+            'pitchY': pitchPos?['y'],
             'photo': photoUrl,
             'hasGoal': scorersIds.contains(pid),
           };
@@ -376,10 +457,20 @@ class ApiService {
             starters.add(item);
           } else if (status == 2) {
             bench.add(item);
-          } else if (status == 3 || pos == 5) {
-            coach = item;
           }
         }
+
+        // ترتيب الأساسيين حسب المركز (1=حارس، 2=دفاع، 3=وسط، 4=هجوم) ثم إحداثيات الملعب
+        starters.sort((a, b) {
+          final posA = (a['position'] as int?) ?? 9;
+          final posB = (b['position'] as int?) ?? 9;
+          if (posA != posB && posA > 0 && posB > 0) {
+            return posA.compareTo(posB);
+          }
+          final yA = (a['pitchY'] as num?) ?? 0;
+          final yB = (b['pitchY'] as num?) ?? 0;
+          return yA.compareTo(yB);
+        });
 
         return {
           'formation': formation,
