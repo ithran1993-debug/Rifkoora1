@@ -1,7 +1,7 @@
-import 'dart:core';
 import 'dart:async';
 import 'dart:core' as core;
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'ad_service.dart';
 import 'api_service.dart';
 import 'app_config.dart';
@@ -219,6 +219,16 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     }
   }
 
+  Future<void> _openUrl(BuildContext context, String url) async {
+    final uri = Uri.parse(url);
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح الرابط حالياً')),
+      );
+    }
+  }
+
   void _openSettingsSheet() {
     showModalBottomSheet(
       context: context,
@@ -269,6 +279,28 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                     Navigator.pop(ctx);
                     _loadData();
                   },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.mail_outline,
+                      color: AppConfig.primaryBlue),
+                  title: const Text('تواصل معنا',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('https://rifkoora.pages.dev/contact.html'),
+                  onTap: () => _openUrl(
+                    ctx,
+                    'https://rifkoora.pages.dev/contact.html',
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined,
+                      color: AppConfig.primaryBlue),
+                  title: const Text('سياسة الخصوصية',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('https://rifkoora.pages.dev/privacy.html'),
+                  onTap: () => _openUrl(
+                    ctx,
+                    'https://rifkoora.pages.dev/privacy.html',
+                  ),
                 ),
                 const ListTile(
                   leading: Icon(Icons.info_outline, color: Colors.grey),
