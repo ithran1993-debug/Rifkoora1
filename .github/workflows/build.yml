@@ -47,6 +47,22 @@ jobs:
           import re
           import textwrap
 
+          # 0. تثبيت إصدار Kotlin مستقر لتجنب فشل تحميل 2.3.20
+          for settings_file in [Path("android/settings.gradle.kts"), Path("android/settings.gradle")]:
+              if settings_file.exists():
+                  s_content = settings_file.read_text()
+                  s_content = re.sub(
+                      r'(id\s*\(?["\']org\.jetbrains\.kotlin\.android["\']\)?\s*version\s*["\'])[^"\']+(["\'])',
+                      r'\g<1>2.0.21\g<2>',
+                      s_content,
+                  )
+                  s_content = re.sub(
+                      r'(kotlin_version\s*=\s*["\'])[^"\']+(["\'])',
+                      r'\g<1>2.0.21\g<2>',
+                      s_content,
+                  )
+                  settings_file.write_text(s_content)
+
           # 1. تعديل AndroidManifest.xml وإضافة الصلاحيات ومعرّف AdMob
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
           manifest = manifest_path.read_text()
