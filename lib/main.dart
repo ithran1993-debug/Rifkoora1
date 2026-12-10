@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:core' as core;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'ad_service.dart';
@@ -87,16 +86,16 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   Timer? _secondTickTimer;
   Timer? _liveDetailsTimer;
 
-  core.Map<String, dynamic> _settings = {
+  Map<String, dynamic> _settings = {
     'siteTitle': 'RifKoora',
     'announcement': ''
   };
   List _leagues = [];
   List _matches = [];
-  core.Map<String, dynamic> _standings = {};
-  core.Map<String, dynamic> _topScorers = {};
+  Map<String, dynamic> _standings = {};
+  Map<String, dynamic> _topScorers = {};
   List _news = [];
-  final core.Map<String, List> _localNewsComments = {};
+  final Map<String, List> _localNewsComments = {};
 
   late String _selectedLocalDate;
   late String _lastTodayIso;
@@ -151,7 +150,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     }
 
     for (final item in _matches) {
-      if (item is! core.Map) continue;
+      if (item is! Map) continue;
       if (ApiService.isMatchLive(item)) {
         if ((item['status'] ?? 'NS').toString().toUpperCase() == 'NS') {
           item['status'] = 'LIVE';
@@ -177,16 +176,16 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
       final decoded = await ApiService.fetchAppData();
       if (!mounted) return;
       setState(() {
-        _settings = decoded['settings'] is core.Map
-            ? core.Map<String, dynamic>.from(decoded['settings'])
+        _settings = decoded['settings'] is Map
+            ? Map<String, dynamic>.from(decoded['settings'])
             : _settings;
         _leagues = decoded['leagues'] is List ? decoded['leagues'] : [];
         _matches = decoded['matches'] is List ? decoded['matches'] : [];
-        _standings = decoded['standings'] is core.Map
-            ? core.Map<String, dynamic>.from(decoded['standings'])
+        _standings = decoded['standings'] is Map
+            ? Map<String, dynamic>.from(decoded['standings'])
             : {};
-        _topScorers = decoded['topScorers'] is core.Map
-            ? core.Map<String, dynamic>.from(decoded['topScorers'])
+        _topScorers = decoded['topScorers'] is Map
+            ? Map<String, dynamic>.from(decoded['topScorers'])
             : {};
         _news = decoded['news'] is List ? decoded['news'] : [];
 
@@ -533,10 +532,10 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
 
   Widget _buildLeaguesTab() {
     final Set<String> allNamesSet = {};
-    final core.Map<String, String> leagueLogos = {};
+    final Map<String, String> leagueLogos = {};
 
     for (final l in _leagues) {
-      if (l is core.Map && l['name'] != null) {
+      if (l is Map && l['name'] != null) {
         final name = l['name'].toString();
         allNamesSet.add(name);
         if (l['logo'] != null && l['logo'].toString().isNotEmpty) {
@@ -548,14 +547,14 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
       allNamesSet.add(k);
     }
     for (final m in _matches) {
-      if (m is core.Map && m['league'] != null) {
+      if (m is Map && m['league'] != null) {
         allNamesSet.add(m['league'].toString());
       }
     }
 
-    final core.Map<String, int> orderMap = {};
+    final Map<String, int> orderMap = {};
     for (final l in _leagues) {
-      if (l is core.Map && l['name'] != null) {
+      if (l is Map && l['name'] != null) {
         orderMap[l['name'].toString()] = (l['order'] as num?)?.toInt() ?? 99;
       }
     }
@@ -583,7 +582,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
           final hasStanding = _standings.containsKey(name);
           final hasScorers = _topScorers.containsKey(name);
           final matchesCount = _matches
-              .where((m) => m is core.Map && m['league']?.toString() == name)
+              .where((m) => m is Map && m['league']?.toString() == name)
               .length;
 
           return InkWell(
@@ -700,26 +699,26 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
 
   Widget _buildMatchesTab() {
     final liveMatches = _matches
-        .where((m) => m is core.Map && ApiService.isMatchLive(m))
+        .where((m) => m is Map && ApiService.isMatchLive(m))
         .toList();
     final displayedMatches = _liveOnly
         ? liveMatches
         : _matches
             .where((m) =>
-                m is core.Map &&
+                m is Map &&
                 ApiService.getLocalMatchDate(m, _selectedLocalDate) ==
                     _selectedLocalDate)
             .toList();
 
-    final core.Map<String, List> grouped = {};
+    final Map<String, List> grouped = {};
     for (final m in displayedMatches) {
       final lg = m['league']?.toString() ?? 'بطولات متنوعة';
       grouped.putIfAbsent(lg, () => []).add(m);
     }
 
-    final core.Map<String, int> orderMap = {};
+    final Map<String, int> orderMap = {};
     for (final l in _leagues) {
-      if (l is core.Map && l['name'] != null) {
+      if (l is Map && l['name'] != null) {
         orderMap[l['name'].toString()] = (l['order'] as num?)?.toInt() ?? 99;
       }
     }
@@ -836,7 +835,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                           : daysAr[date.weekday % 7];
           final count = _matches
               .where((m) =>
-                  m is core.Map &&
+                  m is Map &&
                   ApiService.getLocalMatchDate(m, _selectedLocalDate) == iso)
               .length;
           final isSelected = !_liveOnly && iso == _selectedLocalDate;
