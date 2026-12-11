@@ -47,10 +47,30 @@ jobs:
           import re
           import textwrap
 
+          def replace_brace_block(text: str, block_name: str, replacement: str) -> str:
+              pattern = re.compile(rf'\b{re.escape(block_name)}\s*\{{')
+              match = pattern.search(text)
+              if not match:
+                  return text
+              start = match.start()
+              brace_idx = match.end() - 1
+              depth = 0
+              i = brace_idx
+              while i < len(text):
+                  ch = text[i]
+                  if ch == '{':
+                      depth += 1
+                  elif ch == '}':
+                      depth -= 1
+                      if depth == 0:
+                          return text[:start] + replacement + text[i + 1:]
+                  i += 1
+              return text
+
           # 0. تثبيت إصدار Kotlin مستقر لتجنب فشل تحميل 2.3.20
           for settings_file in [Path("android/settings.gradle.kts"), Path("android/settings.gradle")]:
               if settings_file.exists():
-                  s_content = settings_file.read_text()
+                  s_content = settings_file.read_text(encoding="utf-8")
                   s_content = re.sub(
                       r'(id\s*\(?["\']org\.jetbrains\.kotlin\.android["\']\)?\s*version\s*["\'])[^"\']+(["\'])',
                       r'\g<1>2.0.21\g<2>',
@@ -61,61 +81,90 @@ jobs:
                       r'\g<1>2.0.21\g<2>',
                       s_content,
                   )
-                  settings_file.write_text(s_content)
+                  settings_file.write_text(s_content, encoding="utf-8")
 
           # 1. تعديل AndroidManifest.xml وإضافة الصلاحيات ومعرّف AdMob
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
-          manifest = manifest_path.read_text()
+          if manifest_path.exists():
+              manifest = manifest_path.read_text(encoding="utf-8")
+              permissions = [
+                  '<uses-permission android:name="android.permission.INTERNET"/>',
+                  '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>',
+              ]
+              for perm in permissions:
+                  if perm not in manifest:
+                      manifest = manifest.replace('<application', perm + '\n    <application', 1)
 
-          permissions = [
-              '<uses-permission android:name="android.permission.INTERNET"/>',
-              '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>',
-          ]
-          for perm in permissions:
-              if perm not in manifest:
-                  manifest = manifest.replace('<application', perm + '\n    <application', 1)
+              manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
 
-          manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
-
-          admob_meta = '''        <meta-data
+              admob_meta = '''        <meta-data
               android:name="com.google.android.gms.ads.APPLICATION_ID"
               android:value="ca-app-pub-3940256099942544~3347511713"/>'''
-          if "com.google.android.gms.ads.APPLICATION_ID" not in manifest:
-              manifest = manifest.replace('</application>', admob_meta + '\n    </application>', 1)
+              if "com.google.android.gms.ads.APPLICATION_ID" not in manifest:
+                  manifest = manifest.replace('</application>', admob_meta + '\n    </application>', 1)
 
-          manifest_path.write_text(manifest)
+              manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. إنشاء ملف key.properties
+          # 2. ضمان وجود ملف قواعد ProGuard في المسار الصحيح android/app/proguard-rules.pro
+          proguard_path = Path("android/app/proguard-rules.pro")
+          proguard_path.parent.mkdir(parents=True, exist_ok=True)
+          proguard_rules = textwrap.dedent('''\
+              -keepattributes SourceFile,LineNumberTable
+              -keepclassmembers class * {
+                  @android.webkit.JavascriptInterface <methods>;
+              }
+              -keep class io.flutter.app.** { *; }
+              -keep class io.flutter.plugin.** { *; }
+              -keep class io.flutter.util.** { *; }
+              -keep class io.flutter.view.** { *; }
+              -keep class io.flutter.** { *; }
+              -keep class io.flutter.embedding.** { *; }
+              -dontwarn io.flutter.embedding.**
+              -keep class com.google.android.gms.ads.** { *; }
+              -dontwarn com.google.android.gms.ads.**
+          ''')
+          proguard_path.write_text(proguard_rules, encoding="utf-8")
+          print("proguard-rules.pro exists:", proguard_path.resolve(), proguard_path.exists())
+
+          # 3. إنشاء ملف key.properties
           Path("android/key.properties").write_text(
               "storePassword=RifKoora2026!\n"
               "keyPassword=RifKoora2026!\n"
               "keyAlias=upload\n"
-              "storeFile=upload-keystore.jks\n"
+              "storeFile=upload-keystore.jks\n",
+              encoding="utf-8",
           )
 
-          # 3. ربط التوقيع ورفع minSdk إلى 23 وتفعيل R8 وربط proguard-rules.pro
+          # 4. ربط التوقيع ورفع minSdk إلى 23 وتفعيل R8 وربط proguard-rules.pro
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
           if gradle_kts.exists():
-              content = gradle_kts.read_text()
-              signing_block = textwrap.dedent('''\
-                  import java.util.Properties
-                  import java.io.FileInputStream
+              content = gradle_kts.read_text(encoding="utf-8")
+              if "keystoreProperties" not in content:
+                  signing_block = textwrap.dedent('''\
+                      import java.util.Properties
+                      import java.io.FileInputStream
 
-                  val keystoreProperties = Properties()
-                  val keystorePropertiesFile = rootProject.file("key.properties")
-                  if (keystorePropertiesFile.exists()) {
-                      keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-                  }
-              ''')
-              content = signing_block + "\n" + content
+                      val keystoreProperties = Properties()
+                      val keystorePropertiesFile = rootProject.file("key.properties")
+                      if (keystorePropertiesFile.exists()) {
+                          keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+                      }
+                  ''')
+                  content = signing_block + "\n" + content
+
               content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', content)
-              release_signing = textwrap.dedent('''\
-                  lint {
-                      checkReleaseBuilds = false
-                      abortOnError = false
-                  }
+              content = re.sub(r'minSdkVersion\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', content)
+
+              if 'lint {' not in content:
+                  content = content.replace(
+                      "android {",
+                      "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }",
+                      1,
+                  )
+
+              signing_configs_block = textwrap.dedent('''\
                   signingConfigs {
                       create("release") {
                           keyAlias = keystoreProperties.getProperty("keyAlias")
@@ -124,8 +173,13 @@ jobs:
                           storePassword = keystoreProperties.getProperty("storePassword")
                       }
                   }
-              ''')
-              content = content.replace("buildTypes {", release_signing + "\n    buildTypes {", 1)
+              ''').strip()
+
+              if re.search(r'\bsigningConfigs\s*\{', content):
+                  content = replace_brace_block(content, "signingConfigs", signing_configs_block)
+              else:
+                  content = content.replace("buildTypes {", signing_configs_block + "\n\n    buildTypes {", 1)
+
               release_block_kts = textwrap.dedent('''\
                   release {
                       signingConfig = signingConfigs.getByName("release")
@@ -136,39 +190,38 @@ jobs:
                           "proguard-rules.pro"
                       )
                   }
-              ''')
-              if re.search(r'release\s*\{', content):
-                  content = re.sub(
-                      r'release\s*\{.*?\n\s*\}',
-                      release_block_kts.strip(),
-                      content,
-                      count=1,
-                      flags=re.DOTALL,
-                  )
+              ''').strip()
+
+              if re.search(r'\brelease\s*\{', content):
+                  content = replace_brace_block(content, "release", release_block_kts)
               else:
-                  content = content.replace(
-                      "buildTypes {",
-                      "buildTypes {\n        " + release_block_kts.strip(),
-                      1,
-                  )
-              gradle_kts.write_text(content)
+                  content = content.replace("buildTypes {", "buildTypes {\n        " + release_block_kts, 1)
+
+              gradle_kts.write_text(content, encoding="utf-8")
 
           elif gradle_groovy.exists():
-              content = gradle_groovy.read_text()
-              signing_block = textwrap.dedent('''\
-                  def keystoreProperties = new Properties()
-                  def keystorePropertiesFile = rootProject.file('key.properties')
-                  if (keystorePropertiesFile.exists()) {
-                      keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-                  }
-              ''')
-              content = signing_block + "\n" + content
+              content = gradle_groovy.read_text(encoding="utf-8")
+              if "keystoreProperties" not in content:
+                  signing_block = textwrap.dedent('''\
+                      def keystoreProperties = new Properties()
+                      def keystorePropertiesFile = rootProject.file('key.properties')
+                      if (keystorePropertiesFile.exists()) {
+                          keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+                      }
+                  ''')
+                  content = signing_block + "\n" + content
+
               content = re.sub(r'minSdk\s+flutter\.minSdkVersion', 'minSdk 23', content)
-              release_signing = textwrap.dedent('''\
-                  lintOptions {
-                      checkReleaseBuilds false
-                      abortOnError false
-                  }
+              content = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', content)
+
+              if 'lintOptions {' not in content:
+                  content = content.replace(
+                      "android {",
+                      "android {\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }",
+                      1,
+                  )
+
+              signing_configs_block_g = textwrap.dedent('''\
                   signingConfigs {
                       release {
                           keyAlias keystoreProperties['keyAlias']
@@ -177,8 +230,13 @@ jobs:
                           storePassword keystoreProperties['storePassword']
                       }
                   }
-              ''')
-              content = content.replace("buildTypes {", release_signing + "\n    buildTypes {", 1)
+              ''').strip()
+
+              if re.search(r'\bsigningConfigs\s*\{', content):
+                  content = replace_brace_block(content, "signingConfigs", signing_configs_block_g)
+              else:
+                  content = content.replace("buildTypes {", signing_configs_block_g + "\n\n    buildTypes {", 1)
+
               release_block_groovy = textwrap.dedent('''\
                   release {
                       signingConfig signingConfigs.release
@@ -186,22 +244,14 @@ jobs:
                       shrinkResources true
                       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
                   }
-              ''')
-              if re.search(r'release\s*\{', content):
-                  content = re.sub(
-                      r'release\s*\{.*?\n\s*\}',
-                      release_block_groovy.strip(),
-                      content,
-                      count=1,
-                      flags=re.DOTALL,
-                  )
+              ''').strip()
+
+              if re.search(r'\brelease\s*\{', content):
+                  content = replace_brace_block(content, "release", release_block_groovy)
               else:
-                  content = content.replace(
-                      "buildTypes {",
-                      "buildTypes {\n        " + release_block_groovy.strip(),
-                      1,
-                  )
-              gradle_groovy.write_text(content)
+                  content = content.replace("buildTypes {", "buildTypes {\n        " + release_block_groovy, 1)
+
+              gradle_groovy.write_text(content, encoding="utf-8")
 
           print("RifKoora configured successfully with R8 enabled.")
           PY
