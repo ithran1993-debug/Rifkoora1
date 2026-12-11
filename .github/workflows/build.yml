@@ -93,7 +93,7 @@ jobs:
               "storeFile=upload-keystore.jks\n"
           )
 
-          # 3. ربط التوقيع ورفع minSdk إلى 23 وتعطيل R8 Minify و Lint
+          # 3. ربط التوقيع ورفع minSdk إلى 23 وتفعيل R8 وربط proguard-rules.pro
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
@@ -126,10 +126,31 @@ jobs:
                   }
               ''')
               content = content.replace("buildTypes {", release_signing + "\n    buildTypes {", 1)
-              content = content.replace(
-                  'signingConfig = signingConfigs.getByName("debug")',
-                  'signingConfig = signingConfigs.getByName("release")\n            isMinifyEnabled = false\n            isShrinkResources = false'
-              )
+              release_block_kts = textwrap.dedent('''\
+                  release {
+                      signingConfig = signingConfigs.getByName("release")
+                      isMinifyEnabled = true
+                      isShrinkResources = true
+                      proguardFiles(
+                          getDefaultProguardFile("proguard-android-optimize.txt"),
+                          "proguard-rules.pro"
+                      )
+                  }
+              ''')
+              if re.search(r'release\s*\{', content):
+                  content = re.sub(
+                      r'release\s*\{.*?\n\s*\}',
+                      release_block_kts.strip(),
+                      content,
+                      count=1,
+                      flags=re.DOTALL,
+                  )
+              else:
+                  content = content.replace(
+                      "buildTypes {",
+                      "buildTypes {\n        " + release_block_kts.strip(),
+                      1,
+                  )
               gradle_kts.write_text(content)
 
           elif gradle_groovy.exists():
@@ -158,13 +179,31 @@ jobs:
                   }
               ''')
               content = content.replace("buildTypes {", release_signing + "\n    buildTypes {", 1)
-              content = content.replace(
-                  "signingConfig signingConfigs.debug",
-                  "signingConfig signingConfigs.release\n            minifyEnabled false\n            shrinkResources false"
-              )
+              release_block_groovy = textwrap.dedent('''\
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled true
+                      shrinkResources true
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                  }
+              ''')
+              if re.search(r'release\s*\{', content):
+                  content = re.sub(
+                      r'release\s*\{.*?\n\s*\}',
+                      release_block_groovy.strip(),
+                      content,
+                      count=1,
+                      flags=re.DOTALL,
+                  )
+              else:
+                  content = content.replace(
+                      "buildTypes {",
+                      "buildTypes {\n        " + release_block_groovy.strip(),
+                      1,
+                  )
               gradle_groovy.write_text(content)
 
-          print("RifKoora configured successfully.")
+          print("RifKoora configured successfully with R8 enabled.")
           PY
 
       - name: Get dependencies
@@ -195,3 +234,11 @@ jobs:
         with:
           name: RifKoora-Test-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload ProGuard Mapping (if generated)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RifKoora-R8-Mapping
+          path: build/app/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
