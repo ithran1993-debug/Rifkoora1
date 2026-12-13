@@ -5,9 +5,8 @@ import 'app_config.dart';
 class ApiService {
   static List _cachedAllMatches = [];
 
-  static Map<String, dynamic>? _asMap(dynamic value) {
-    if (value is Map<String, dynamic>) return value;
-    if (value is Map) return Map<String, dynamic>.from(value);
+  static Map? _asMap(dynamic value) {
+    if (value is Map) return Map.from(value);
     return null;
   }
 
@@ -154,8 +153,7 @@ class ApiService {
     }
   }
 
-  static Future<bool> pollLiveMatchesFrom365(
-      List matches, String todayIso) async {
+  static Future pollLiveMatchesFrom365(List matches, String todayIso) async {
     _cachedAllMatches = matches;
     final hasToday = matches.any(
       (m) => m is Map && getLocalMatchDate(m, todayIso) == todayIso,
@@ -179,7 +177,7 @@ class ApiService {
           : const [];
       if (games.isEmpty) return false;
 
-      final Map<String, Map<String, dynamic>> gameMap = {};
+      final Map gameMap = {};
       for (final g in games) {
         final gMap = _asMap(g);
         if (gMap != null && gMap['id'] != null) {
@@ -384,7 +382,7 @@ class ApiService {
       final roundName = g['roundName']?.toString() ?? '';
 
       final membersList = g['members'] is List ? g['members'] as List : [];
-      final Map<dynamic, Map<String, dynamic>> membersMap = {};
+      final Map membersMap = {};
       for (final mem in membersList) {
         final memMap = _asMap(mem);
         if (memMap != null && memMap['id'] != null) {
@@ -394,7 +392,7 @@ class ApiService {
 
       final rawEvents = g['events'] is List ? g['events'] as List : [];
       final Set scorersIds = {};
-      final List> mappedEvents = [];
+      final List mappedEvents = [];
 
       for (final e in rawEvents) {
         final eMap = _asMap(e);
@@ -468,22 +466,22 @@ class ApiService {
         } catch (_) {}
       }
 
-      Map<String, dynamic> parseLineupData(Map<String, dynamic> comp) {
+      Map parseLineupData(Map comp) {
         final lineupObj = _asMap(comp['lineups']) ?? {};
         final formation = lineupObj['formation']?.toString() ?? '';
         final members =
             lineupObj['members'] is List ? lineupObj['members'] as List : [];
 
-        final List> starters = [];
-        final List> bench = [];
-        Map<String, dynamic>? coach;
+        final List starters = [];
+        final List bench = [];
+        Map? coach;
 
         final rawCoach = _asMap(lineupObj['coach']) ??
             _asMap(comp['coach']) ??
             _asMap(lineupObj['manager']);
         if (rawCoach != null) {
           final cid = rawCoach['id'];
-          final cInfo = membersMap[cid] ?? const <String, dynamic>{};
+          final cInfo = membersMap[cid] ?? const {};
           final cName = (rawCoach['name'] ?? cInfo['name'] ?? '').toString();
           final cAthleteId =
               rawCoach['athleteId'] ?? cInfo['athleteId'] ?? cid;
@@ -510,7 +508,7 @@ class ApiService {
           final pMap = _asMap(p);
           if (pMap == null) continue;
           final pid = pMap['id'];
-          final info = membersMap[pid] ?? const <String, dynamic>{};
+          final info = membersMap[pid] ?? const {};
           final pName =
               info['name']?.toString() ?? (pMap['name']?.toString() ?? '');
           final jersey = pMap['jerseyNumber']?.toString() ??
@@ -547,7 +545,7 @@ class ApiService {
                   ? 'https://imagecache.365scores.com/image/upload/f_png,w_120,h_120,c_limit,q_auto:eco,dpr_2,d_Athletes:default.png,r_max,c_thumb,g_face,z_0.65/Athletes/$athleteId'
                   : '');
 
-          final Map<String, dynamic> item = {
+          final Map item = {
             'id': pid,
             'number': jersey,
             'name': pName,
