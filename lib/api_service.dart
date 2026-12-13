@@ -17,8 +17,9 @@ class ApiService {
 
     final ts = map['timestamp']?.toString().trim() ?? '';
     if (ts.isNotEmpty) {
-      final hasZone =
-          ts.endsWith('Z') || ts.contains('+') || RegExp(r'-\d{2}:?\d{2}$').hasMatch(ts);
+      final hasZone = ts.endsWith('Z') ||
+          ts.contains('+') ||
+          RegExp(r'-\d{2}:?\d{2}$').hasMatch(ts);
       final p = DateTime.tryParse(hasZone ? ts : '${ts}Z');
       if (p != null) return p.toUtc();
     }
@@ -137,7 +138,8 @@ class ApiService {
         throw Exception('HTTP ${response.statusCode}');
       }
 
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
+      final decoded =
+          jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
       final dataMap = _asMap(decoded);
       if (dataMap == null) {
         throw Exception('Invalid app data format');
@@ -172,10 +174,9 @@ class ApiService {
       final decoded =
           jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
       final jsonMap = _asMap(decoded);
-      final games =
-          (jsonMap != null && jsonMap['games'] is List)
-              ? jsonMap['games'] as List
-              : const [];
+      final games = (jsonMap != null && jsonMap['games'] is List)
+          ? jsonMap['games'] as List
+          : const [];
       if (games.isEmpty) return false;
 
       final Map<String, Map<String, dynamic>> gameMap = {};
