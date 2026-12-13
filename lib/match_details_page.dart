@@ -30,6 +30,14 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   bool _selectedHomeLineup = true;
   bool _loadingDetails = true;
 
+  Map _asMap(dynamic value) {
+    return value is Map ? value : const {};
+  }
+
+  List _asList(dynamic value) {
+    return value is List ? value : const [];
+  }
+
   @override
   void initState() {
     super.initState();
@@ -46,10 +54,12 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final m = widget.match;
-    final d = m['details'] is Map ? m['details'] as Map : {};
-    final events = d['events'] is List ? d['events'] as List : [];
-    final goalsList = events.where((e) => e['type'] == 'goal').toList();
+    final m = _asMap(widget.match);
+    final d = _asMap(m['details']);
+    final events = _asList(d['events']);
+    final goalsList = events
+        .where((e) => e is Map && e['type']?.toString() == 'goal')
+        .toList();
     final status = (m['status'] ?? 'NS').toString().toUpperCase();
 
     final tabs = [
@@ -208,13 +218,16 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: goalsList
-                                    .where((g) => g['isHome'] == true)
-                                    .map((g) => Text(
-                                          "${g['player']} ${g['time']}",
-                                          style: const TextStyle(
-                                              color: Colors.white70,
-                                              fontSize: 11.5),
-                                        ))
+                                    .where((g) => g is Map && g['isHome'] == true)
+                                    .map((g) {
+                                      final gm = _asMap(g);
+                                      return Text(
+                                        "${gm['player'] ?? ''} ${gm['time'] ?? ''}",
+                                        style: const TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11.5),
+                                      );
+                                    })
                                     .toList(),
                               ),
                             ),
@@ -227,13 +240,16 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: goalsList
-                                    .where((g) => g['isHome'] != true)
-                                    .map((g) => Text(
-                                          "${g['player']} ${g['time']}",
-                                          style: const TextStyle(
-                                              color: Colors.white70,
-                                              fontSize: 11.5),
-                                        ))
+                                    .where((g) => g is Map && g['isHome'] != true)
+                                    .map((g) {
+                                      final gm = _asMap(g);
+                                      return Text(
+                                        "${gm['player'] ?? ''} ${gm['time'] ?? ''}",
+                                        style: const TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11.5),
+                                      );
+                                    })
                                     .toList(),
                               ),
                             ),
@@ -367,7 +383,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   Widget _buildEventsView(Map d) {
-    final events = d['events'] is List ? d['events'] as List : [];
+    final events = _asList(d['events'])
+        .whereType()
+        .toList();
     if (events.isEmpty) {
       return const Center(
         child: Text('لا توجد أحداث مسجلة لهذه المباراة حتى الآن.',
@@ -400,7 +418,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
               Expanded(
                 child: isHome
                     ? Text(
-                        '${e['player']} (${e['time']})',
+                        '${e['player'] ?? ''} (${e['time'] ?? ''})',
                         textAlign: TextAlign.right,
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 13),
@@ -420,7 +438,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
               Expanded(
                 child: !isHome
                     ? Text(
-                        '(${e['time']}) ${e['player']}',
+                        '(${e['time'] ?? ''}) ${e['player'] ?? ''}',
                         textAlign: TextAlign.left,
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 13),
@@ -435,7 +453,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   Widget _buildMatchInfoView(Map d) {
-    final m = widget.match;
+    final m = _asMap(widget.match);
     final List items = [
       {'label': '🏆 البطولة', 'value': m['league']?.toString() ?? '-'},
       if ((d['round'] ?? '').toString().isNotEmpty)
@@ -507,14 +525,14 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   Widget _buildTacticalLineupView(Map d) {
-    final lineups = d['lineups'] is Map ? d['lineups'] as Map : {};
+    final m = _asMap(widget.match);
+    final lineups = _asMap(d['lineups']);
     final teamData = _selectedHomeLineup
-        ? (lineups['home'] is Map ? lineups['home'] as Map : {})
-        : (lineups['away'] is Map ? lineups['away'] as Map : {});
-    final starters =
-        teamData['starters'] is List ? teamData['starters'] as List : [];
-    final bench = teamData['bench'] is List ? teamData['bench'] as List : [];
-    final coach = teamData['coach'] is Map ? teamData['coach'] as Map : null;
+        ? _asMap(lineups['home'])
+        : _asMap(lineups['away']);
+    final starters = _asList(teamData['starters']).whereType().toList();
+    final bench = _asList(teamData['bench']).whereType().toList();
+    final coach = teamData['coach'] is Map ? _asMap(teamData['coach']) : null;
     final formation = teamData['formation']?.toString() ?? '';
 
     return ListView(
@@ -542,7 +560,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      widget.match['home']?.toString() ?? 'المضيف',
+                      m['home']?.toString() ?? 'المضيف',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -569,7 +587,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      widget.match['away']?.toString() ?? 'الضيف',
+                      m['away']?.toString() ?? 'الضيف',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -738,7 +756,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: rows.map((rowPlayers) {
-                final list = rowPlayers is List ? rowPlayers : [];
+                final list =
+                    rowPlayers is List ? rowPlayers.whereType().toList() : const [];
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
@@ -779,16 +798,19 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   List _groupPlayersIntoRows(List starters, String formation) {
+    final safeStarters = starters.whereType().toList();
+    if (safeStarters.isEmpty) return const [];
+
     final parts = formation
         .split('-')
         .map((s) => int.tryParse(s.trim()) ?? 0)
         .where((n) => n > 0)
         .toList();
 
-    final gkList = starters.where((p) => p['position'] == 1).toList();
-    final gk = gkList.isNotEmpty ? [gkList.first] : [starters.first];
+    final gkList = safeStarters.where((p) => p['position'] == 1).toList();
+    final gk = gkList.isNotEmpty ? [gkList.first] : [safeStarters.first];
     final outfield =
-        starters.where((p) => p['id'] != gk.first['id']).toList();
+        safeStarters.where((p) => p['id'] != gk.first['id']).toList();
 
     if (parts.isNotEmpty && outfield.length >= 10) {
       final List lines = [gk];
@@ -813,10 +835,10 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         gk,
       ];
     }
-    return [starters];
+    return [safeStarters];
   }
 
-  Widget _buildPlayerNode(dynamic p) {
+  Widget _buildPlayerNode(Map p) {
     final name = (p['name'] ?? '').toString().trim();
     final parts = name.split(' ');
     final shortName =
@@ -948,7 +970,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   Widget _buildStatsView(Map d) {
-    final stats = d['stats'] is List ? d['stats'] as List : [];
+    final stats = _asList(d['stats']).whereType().toList();
     if (stats.isEmpty) {
       return const Center(
         child: Text('لا تتوفر إحصائيات لهذه المباراة حالياً.',
@@ -1020,7 +1042,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   Widget _buildH2HView(Map d) {
-    final h2h = d['h2h'] is List ? d['h2h'] as List : [];
+    final h2h = _asList(d['h2h']).whereType().toList();
     if (h2h.isEmpty) {
       return const Center(
         child: Text('لا تتوفر سجلات مواجهات سابقة حالياً.',
@@ -1064,7 +1086,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                 child: Column(
                   children: [
                     Text(
-                      '${item['scoreHome']} - ${item['scoreAway']}',
+                      '${item['scoreHome'] ?? 0} - ${item['scoreAway'] ?? 0}',
                       style: const TextStyle(
                           fontWeight: FontWeight.w900, fontSize: 14),
                     ),
@@ -1092,12 +1114,15 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   Widget _buildMiniStandingsView() {
-    if (widget.leagueStandings.isEmpty) {
+    final standings = widget.leagueStandings.whereType().toList();
+    if (standings.isEmpty) {
       return const Center(
         child: Text('لا يتوفر جدول ترتيب لهذه البطولة.',
             style: TextStyle(color: AppConfig.textGray)),
       );
     }
+
+    final m = _asMap(widget.match);
 
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -1109,9 +1134,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             border: Border.all(color: AppConfig.borderColor),
           ),
           child: Column(
-            children: widget.leagueStandings.map((r) {
-              final isMatchTeam = r['team'] == widget.match['home'] ||
-                  r['team'] == widget.match['away'];
+            children: standings.map((r) {
+              final isMatchTeam = r['team'] == m['home'] ||
+                  r['team'] == m['away'];
               return Container(
                 color:
                     isMatchTeam ? AppConfig.primaryBlue.withOpacity(0.08) : null,
@@ -1121,7 +1146,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                   children: [
                     SizedBox(
                       width: 24,
-                      child: Text('${r['rank']}',
+                      child: Text('${r['rank'] ?? ''}',
                           style: const TextStyle(fontWeight: FontWeight.bold)),
                     ),
                     Expanded(
@@ -1134,10 +1159,10 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                         ),
                       ),
                     ),
-                    Text('لعب ${r['played']}  •  ',
+                    Text('لعب ${r['played'] ?? 0}  •  ',
                         style: const TextStyle(
                             color: AppConfig.textGray, fontSize: 12)),
-                    Text('${r['points']} نقطة',
+                    Text('${r['points'] ?? 0} نقطة',
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             color: AppConfig.primaryBlue)),
