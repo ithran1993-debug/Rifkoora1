@@ -23,10 +23,27 @@ class FootballNews {
       title: _read(json, ['title', 'name']),
       description: _read(json, ['description', 'content', 'summary']),
       imageUrl: _read(json, ['image', 'image_url', 'thumbnail']),
-      source: _read(json, ['source', 'author']),
+      source: _readSource(json, ['source', 'author']),
       articleUrl: _read(json, ['url', 'link', 'article_url']),
       publishedAt: _read(json, ['published_at', 'date', 'created_at']),
     );
+  }
+
+  static String _readSource(
+    Map<String, dynamic> json,
+    List<String> keys,
+  ) {
+    for (final key in keys) {
+      final value = json[key];
+      if (value is Map && value['name'] != null) {
+        final name = value['name'].toString().trim();
+        if (name.isNotEmpty) return name;
+      }
+      if (value != null && value.toString().trim().isNotEmpty) {
+        return value.toString().trim();
+      }
+    }
+    return '';
   }
 
   static String _read(
@@ -37,7 +54,7 @@ class FootballNews {
       final value = json[key];
 
       if (value != null && value.toString().trim().isNotEmpty) {
-        return value.toString();
+        return value.toString().trim();
       }
     }
 
