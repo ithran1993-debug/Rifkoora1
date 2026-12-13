@@ -79,9 +79,7 @@ class _NewsScreenState extends State<NewsScreen> {
                   ),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: selected
-                        ? primary
-                        : theme.cardColor,
+                    color: selected ? primary : theme.cardColor,
                     borderRadius: BorderRadius.circular(22),
                   ),
                   child: Text(
@@ -144,16 +142,13 @@ class _NewsScreenState extends State<NewsScreen> {
                         color: primary,
                       ),
                     ),
-
                     Padding(
                       padding: const EdgeInsets.all(15),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _NewsLabel(text: 'أخبار كرة القدم'),
-
+                          const _NewsLabel(text: 'أخبار كرة القدم'),
                           const SizedBox(height: 10),
-
                           const Text(
                             'تابع آخر أخبار كرة القدم',
                             style: TextStyle(
@@ -161,9 +156,7 @@ class _NewsScreenState extends State<NewsScreen> {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-
                           const SizedBox(height: 7),
-
                           Text(
                             'ستظهر هنا أهم الأخبار والتقارير والتحليلات فور ربط مصدر الأخبار.',
                             style: TextStyle(
@@ -208,9 +201,7 @@ class _NewsScreenState extends State<NewsScreen> {
                       size: 48,
                       color: primary,
                     ),
-
                     const SizedBox(height: 12),
-
                     const Text(
                       'لا توجد أخبار حالياً',
                       style: TextStyle(
@@ -218,9 +209,7 @@ class _NewsScreenState extends State<NewsScreen> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-
                     const SizedBox(height: 7),
-
                     Text(
                       'سيتم عرض الأخبار هنا عند ربط خدمة الأخبار بلوحة التحكم أو بمصدر إخباري.',
                       textAlign: TextAlign.center,
