@@ -8,7 +8,11 @@ import 'match_details_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await AdService.init();
+  try {
+    await AdService.init();
+  } catch (_) {
+    // تجنب إيقاف التطبيق عند الإقلاع إذا فشلت تهيئة الإعلانات
+  }
   runApp(const RifGoalApp());
 }
 
@@ -131,11 +135,13 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
       const Duration(seconds: 20),
       (_) async {
         if (!mounted || _matches.isEmpty) return;
-        final changed = await ApiService.pollLiveMatchesFrom365(
-          _matches,
-          ApiService.toLocalIsoDate(DateTime.now()),
-        );
-        if (changed && mounted) setState(() {});
+        try {
+          final changed = await ApiService.pollLiveMatchesFrom365(
+            _matches,
+            ApiService.toLocalIsoDate(DateTime.now()),
+          );
+          if (changed && mounted) setState(() {});
+        } catch (_) {}
       },
     );
   }
@@ -213,11 +219,13 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
       });
 
       if (_matches.isNotEmpty) {
-        final changed = await ApiService.pollLiveMatchesFrom365(
-          _matches,
-          ApiService.toLocalIsoDate(DateTime.now()),
-        );
-        if (changed && mounted) setState(() {});
+        try {
+          final changed = await ApiService.pollLiveMatchesFrom365(
+            _matches,
+            ApiService.toLocalIsoDate(DateTime.now()),
+          );
+          if (changed && mounted) setState(() {});
+        } catch (_) {}
       }
     } catch (_) {
       if (!mounted) return;
@@ -1551,7 +1559,12 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
           final item = _news[idx];
           if (item is! Map) return const SizedBox.shrink();
           final newsId = (item['id'] ?? idx).toString();
-          final img = ApiService.resolveNewsImage(item);
+          String img = '';
+          try {
+            img = ApiService.resolveNewsImage(item);
+          } catch (_) {
+            img = '';
+          }
           final commentsCount = (item['comments'] is List
                   ? (item['comments'] as List).length
                   : 0) +
@@ -1635,7 +1648,12 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   void _openNewsDetailsSheet(dynamic item, int idx) {
     final map = item is Map ? item : const {};
     final newsId = (map['id'] ?? idx).toString();
-    final img = ApiService.resolveNewsImage(map);
+    String img = '';
+    try {
+      img = ApiService.resolveNewsImage(map);
+    } catch (_) {
+      img = '';
+    }
     final commentCtrl = TextEditingController();
 
     showModalBottomSheet(
