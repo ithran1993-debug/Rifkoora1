@@ -5,9 +5,13 @@ import 'package:http/http.dart' as http;
 
 class AdService {
   static bool adsEnabled = false;
-  static String bannerAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
-  static String interstitialAdUnitId =
+  static const String _defaultBannerId =
+      'ca-app-pub-3940256099942544/6300978111';
+  static const String _defaultInterstitialId =
       'ca-app-pub-3940256099942544/1033173712';
+
+  static String bannerAdUnitId = _defaultBannerId;
+  static String interstitialAdUnitId = _defaultInterstitialId;
 
   static Future<void> init() async {
     try {
@@ -83,12 +87,15 @@ class _SmartBannerAdState extends State<SmartBannerAd> {
   }
 
   void _loadAd() {
+    final unitId = AdService.bannerAdUnitId.trim();
+    if (unitId.isEmpty) return;
+
     _bannerAd?.dispose();
     _bannerAd = null;
     _isLoaded = false;
 
     final ad = BannerAd(
-      adUnitId: AdService.bannerAdUnitId,
+      adUnitId: unitId,
       request: const AdRequest(),
       size: AdSize.banner,
       listener: BannerAdListener(
