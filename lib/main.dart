@@ -54,7 +54,10 @@ class _RifGoalAppState extends State<RifGoalApp> {
               ),
             ),
       builder: (context, child) {
-        return Directionality(textDirection: TextDirection.rtl, child: child!);
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        );
       },
       home: MainHomeScreen(
         isDark: _isDark,
@@ -88,7 +91,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
 
   Map<String, dynamic> _settings = {
     'siteTitle': 'RifKoora',
-    'announcement': ''
+    'announcement': '',
   };
   List _leagues = [];
   List _matches = [];
@@ -102,6 +105,12 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   bool _liveOnly = false;
   String? _selectedStandingLeague;
   String? _selectedScorerLeague;
+
+  Map<String, dynamic> _asStringMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return {};
+  }
 
   @override
   void initState() {
@@ -121,6 +130,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     _liveDetailsTimer = Timer.periodic(
       const Duration(seconds: 20),
       (_) async {
+        if (!mounted || _matches.isEmpty) return;
         final changed = await ApiService.pollLiveMatchesFrom365(
           _matches,
           ApiService.toLocalIsoDate(DateTime.now()),
@@ -175,19 +185,19 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     try {
       final decoded = await ApiService.fetchAppData();
       if (!mounted) return;
+      final data = _asStringMap(decoded);
+
       setState(() {
-        _settings = decoded['settings'] is Map
-            ? Map<String, dynamic>.from(decoded['settings'])
-            : _settings;
-        _leagues = decoded['leagues'] is List ? decoded['leagues'] : [];
-        _matches = decoded['matches'] is List ? decoded['matches'] : [];
-        _standings = decoded['standings'] is Map
-            ? Map<String, dynamic>.from(decoded['standings'])
-            : {};
-        _topScorers = decoded['topScorers'] is Map
-            ? Map<String, dynamic>.from(decoded['topScorers'])
-            : {};
-        _news = decoded['news'] is List ? decoded['news'] : [];
+        if (data['settings'] is Map) {
+          _settings = _asStringMap(data['settings']);
+        }
+        _leagues = data['leagues'] is List ? data['leagues'] as List : [];
+        _matches = data['matches'] is List ? data['matches'] as List : [];
+        _standings =
+            data['standings'] is Map ? _asStringMap(data['standings']) : {};
+        _topScorers =
+            data['topScorers'] is Map ? _asStringMap(data['topScorers']) : {};
+        _news = data['news'] is List ? data['news'] as List : [];
 
         if (_standings.isNotEmpty &&
             (_selectedStandingLeague == null ||
@@ -202,11 +212,13 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
         _isLoading = false;
       });
 
-      final changed = await ApiService.pollLiveMatchesFrom365(
-        _matches,
-        ApiService.toLocalIsoDate(DateTime.now()),
-      );
-      if (changed && mounted) setState(() {});
+      if (_matches.isNotEmpty) {
+        final changed = await ApiService.pollLiveMatchesFrom365(
+          _matches,
+          ApiService.toLocalIsoDate(DateTime.now()),
+        );
+        if (changed && mounted) setState(() {});
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -219,12 +231,22 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   }
 
   Future<void> _openUrl(BuildContext context, String url) async {
-    final uri = Uri.parse(url);
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر فتح الرابط حالياً')),
-      );
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    try {
+      final opened =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر فتح الرابط حالياً')),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر فتح الرابط حالياً')),
+        );
+      }
     }
   }
 
@@ -259,8 +281,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                 const SizedBox(height: 14),
                 SwitchListTile(
                   activeColor: AppConfig.primaryBlue,
-                  secondary:
-                      const Icon(Icons.dark_mode, color: AppConfig.primaryBlue),
+                  secondary: const Icon(Icons.dark_mode,
+                      color: AppConfig.primaryBlue),
                   title: const Text('الوضع الليلي الداكن',
                       style: TextStyle(fontWeight: FontWeight.bold)),
                   value: widget.isDark,
@@ -284,7 +306,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                       color: AppConfig.primaryBlue),
                   title: const Text('تواصل معنا',
                       style: TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: const Text('https://rifkoora.pages.dev/contact.html'),
+                  subtitle:
+                      const Text('https://rifkoora.pages.dev/contact.html'),
                   onTap: () => _openUrl(
                     ctx,
                     'https://rifkoora.pages.dev/contact.html',
@@ -295,7 +318,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                       color: AppConfig.primaryBlue),
                   title: const Text('سياسة الخصوصية',
                       style: TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: const Text('https://rifkoora.pages.dev/privacy.html'),
+                  subtitle:
+                      const Text('https://rifkoora.pages.dev/privacy.html'),
                   onTap: () => _openUrl(
                     ctx,
                     'https://rifkoora.pages.dev/privacy.html',
@@ -712,6 +736,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
 
     final Map<String, List> grouped = {};
     for (final m in displayedMatches) {
+      if (m is! Map) continue;
       final lg = m['league']?.toString() ?? 'بطولات متنوعة';
       grouped.putIfAbsent(lg, () => []).add(m);
     }
@@ -739,7 +764,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
               Text(
                 _liveOnly
                     ? '🔴 المباريات المباشرة (${displayedMatches.length})'
-                    : '📅 \( _selectedLocalDate ( \){displayedMatches.length})',
+                    : '📅 $_selectedLocalDate (${displayedMatches.length})',
                 style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
@@ -872,7 +897,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                               : (widget.isDark
                                   ? Colors.white
                                   : AppConfig.textDark))),
-                  Text(iso.substring(5),
+                  Text(iso.length >= 10 ? iso.substring(5) : iso,
                       style: TextStyle(
                           fontSize: 11,
                           color:
@@ -941,6 +966,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   }
 
   Widget _buildMatchRow(dynamic m) {
+    if (m is! Map) return const SizedBox.shrink();
+
     final status = (m['status'] ?? 'NS').toString().toUpperCase();
     final isLive = ApiService.isMatchLive(m);
     final localTime = ApiService.getLocalMatchTime(m);
@@ -949,8 +976,10 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     final stadium = m['stadium']?.toString() ?? '';
     final pulse = DateTime.now().second % 2 == 0;
     final minStr = ApiService.computeLiveMinute(m);
+    final liveText =
+        'مباشر ${minStr.isNotEmpty ? minStr : ''}${pulse ? ' •' : ''}';
 
-    final List meta = [
+    final List<String> meta = [
       if (channel.isNotEmpty) '📺 $channel',
       if (commentator.isNotEmpty) '🎙️ $commentator',
       if (stadium.isNotEmpty) '🏟️ $stadium',
@@ -1051,7 +1080,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            'مباشر \( {minStr.isNotEmpty ? minStr : ''} \){pulse ? ' •' : ''}',
+                            liveText,
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
@@ -1233,9 +1262,12 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                 ),
                 ...rows.asMap().entries.map((entry) {
                   final idx = entry.key;
-                  final r = entry.value;
+                  final item = entry.value;
+                  if (item is! Map) return const SizedBox.shrink();
                   final isLast = idx == rows.length - 1;
-                  final rank = r['rank'] ?? (idx + 1);
+                  final rank = item['rank'] ?? (idx + 1);
+                  final goalsText =
+                      '${item['gf'] ?? 0}:${item['ga'] ?? 0}';
 
                   return Container(
                     padding:
@@ -1279,11 +1311,11 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                           child: Row(
                             children: [
                               const SizedBox(width: 4),
-                              _teamLogo(r['logo']?.toString(), size: 20),
+                              _teamLogo(item['logo']?.toString(), size: 20),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  r['team']?.toString() ?? '',
+                                  item['team']?.toString() ?? '',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -1298,14 +1330,14 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                             ],
                           ),
                         ),
-                        _statValueCell('${r['played'] ?? 0}'),
-                        _statValueCell('${r['win'] ?? 0}'),
-                        _statValueCell('${r['draw'] ?? 0}'),
-                        _statValueCell('${r['lose'] ?? 0}'),
+                        _statValueCell('${item['played'] ?? 0}'),
+                        _statValueCell('${item['win'] ?? 0}'),
+                        _statValueCell('${item['draw'] ?? 0}'),
+                        _statValueCell('${item['lose'] ?? 0}'),
                         SizedBox(
                           width: 38,
                           child: Text(
-                            '\( {r['gf'] ?? 0}: \){r['ga'] ?? 0}',
+                            goalsText,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                                 fontSize: 11, color: AppConfig.textGray),
@@ -1314,7 +1346,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                         SizedBox(
                           width: 32,
                           child: Text(
-                            '${r['points'] ?? 0}',
+                            '${item['points'] ?? 0}',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontWeight: FontWeight.w900,
@@ -1397,9 +1429,10 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             child: Column(
               children: rows.asMap().entries.map((entry) {
                 final index = entry.key;
-                final r = entry.value;
+                final item = entry.value;
+                if (item is! Map) return const SizedBox.shrink();
                 final isLast = index == rows.length - 1;
-                final photo = (r['photo'] ?? '').toString();
+                final photo = (item['photo'] ?? '').toString();
 
                 return Container(
                   padding:
@@ -1421,7 +1454,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          '${r['goals']} هدف',
+                          '${item['goals'] ?? 0} هدف',
                           style: const TextStyle(
                             color: AppConfig.primaryBlue,
                             fontWeight: FontWeight.bold,
@@ -1435,7 +1468,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              r['player']?.toString() ?? '',
+                              item['player']?.toString() ?? '',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
@@ -1446,7 +1479,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              r['team']?.toString() ?? '',
+                              item['team']?.toString() ?? '',
                               style: const TextStyle(
                                 color: AppConfig.textGray,
                                 fontSize: 12.5,
@@ -1459,7 +1492,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                       Column(
                         children: [
                           Text(
-                            '${r['rank']}',
+                            '${item['rank'] ?? (index + 1)}',
                             style: const TextStyle(
                               fontWeight: FontWeight.w900,
                               fontSize: 16,
@@ -1516,6 +1549,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, idx) {
           final item = _news[idx];
+          if (item is! Map) return const SizedBox.shrink();
           final newsId = (item['id'] ?? idx).toString();
           final img = ApiService.resolveNewsImage(item);
           final commentsCount = (item['comments'] is List
@@ -1599,8 +1633,9 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   }
 
   void _openNewsDetailsSheet(dynamic item, int idx) {
-    final newsId = (item['id'] ?? idx).toString();
-    final img = ApiService.resolveNewsImage(item);
+    final map = item is Map ? item : const {};
+    final newsId = (map['id'] ?? idx).toString();
+    final img = ApiService.resolveNewsImage(map);
     final commentCtrl = TextEditingController();
 
     showModalBottomSheet(
@@ -1613,7 +1648,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
       builder: (_) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final List allComments = [
-            ...(item['comments'] is List ? item['comments'] as List : []),
+            ...(map['comments'] is List ? map['comments'] as List : []),
             ...(_localNewsComments[newsId] ?? []),
           ];
 
@@ -1638,13 +1673,13 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                       ),
                     const SizedBox(height: 12),
                     Text(
-                      item['title']?.toString() ?? '',
+                      map['title']?.toString() ?? '',
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 18),
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      (item['content'] ?? item['summary'] ?? '').toString(),
+                      (map['content'] ?? map['summary'] ?? '').toString(),
                       style: const TextStyle(fontSize: 14, height: 1.6),
                     ),
                     const Divider(height: 28),
@@ -1652,28 +1687,31 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 15)),
                     const SizedBox(height: 8),
-                    ...allComments.map((c) => Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: widget.isDark
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(c['author']?.toString() ?? 'زائر',
-                                  style: const TextStyle(
-                                      color: AppConfig.primaryBlue,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12)),
-                              const SizedBox(height: 4),
-                              Text(c['text']?.toString() ?? ''),
-                            ],
-                          ),
-                        )),
+                    ...allComments.map((c) {
+                      final cm = c is Map ? c : const {};
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: widget.isDark
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(cm['author']?.toString() ?? 'زائر',
+                                style: const TextStyle(
+                                    color: AppConfig.primaryBlue,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12)),
+                            const SizedBox(height: 4),
+                            Text(cm['text']?.toString() ?? ''),
+                          ],
+                        ),
+                      );
+                    }),
                     const SizedBox(height: 10),
                     Row(
                       children: [
