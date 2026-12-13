@@ -67,7 +67,14 @@ jobs:
                   i += 1
               return text
 
-          # 0. تثبيت إصدار Kotlin مستقر
+          def insert_before_build_types(text: str, block: str) -> str:
+              m = re.search(r'\bbuildTypes\s*\{', text)
+              if m:
+                  idx = m.start()
+                  return text[:idx] + block + "\n\n    " + text[idx:]
+              return text + "\n" + block
+
+          # 0. تثبيت إصدار Kotlin مستقر لتوافق أوسع مع أدوات البناء
           for settings_file in [Path("android/settings.gradle.kts"), Path("android/settings.gradle")]:
               if settings_file.exists():
                   s_content = settings_file.read_text(encoding="utf-8")
@@ -108,7 +115,7 @@ jobs:
 
               manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. قواعد ProGuard محسّنة
+          # 2. قواعد ProGuard محسّنة لحماية مكونات التوافق والإعلانات
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_path.parent.mkdir(parents=True, exist_ok=True)
           proguard_rules = textwrap.dedent('''\
@@ -128,6 +135,9 @@ jobs:
               -keep class io.flutter.** { *; }
               -keep class io.flutter.embedding.** { *; }
               -dontwarn io.flutter.embedding.**
+
+              -keep class androidx.** { *; }
+              -dontwarn androidx.**
 
               -keep class com.google.android.gms.ads.** { *; }
               -dontwarn com.google.android.gms.ads.**
@@ -151,7 +161,7 @@ jobs:
               encoding="utf-8",
           )
 
-          # 4. إعداد build.gradle
+          # 4. إعداد build.gradle مع ضمان تعريف signingConfigs قبل release
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
@@ -194,13 +204,13 @@ jobs:
               if re.search(r'\bsigningConfigs\s*\{', content):
                   content = replace_brace_block(content, "signingConfigs", signing_configs_block)
               else:
-                  content = content.replace("buildTypes {", signing_configs_block + "\n\n    buildTypes {", 1)
+                  content = insert_before_build_types(content, signing_configs_block)
 
               release_block_kts = textwrap.dedent('''\
                   release {
                       signingConfig = signingConfigs.getByName("release")
                       isMinifyEnabled = true
-                      isShrinkResources = true
+                      isShrinkResources = false
                       proguardFiles(
                           getDefaultProguardFile("proguard-android-optimize.txt"),
                           "proguard-rules.pro"
@@ -251,13 +261,13 @@ jobs:
               if re.search(r'\bsigningConfigs\s*\{', content):
                   content = replace_brace_block(content, "signingConfigs", signing_configs_block_g)
               else:
-                  content = content.replace("buildTypes {", signing_configs_block_g + "\n\n    buildTypes {", 1)
+                  content = insert_before_build_types(content, signing_configs_block_g)
 
               release_block_groovy = textwrap.dedent('''\
                   release {
                       signingConfig signingConfigs.release
                       minifyEnabled true
-                      shrinkResources true
+                      shrinkResources false
                       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
                   }
               ''').strip()
@@ -269,7 +279,7 @@ jobs:
 
               gradle_groovy.write_text(content, encoding="utf-8")
 
-          print("RifKoora configured successfully with R8 enabled.")
+          print("RifKoora configured successfully for broad device compatibility.")
           PY
 
       - name: Get dependencies
