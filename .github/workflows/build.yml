@@ -67,7 +67,7 @@ jobs:
                   i += 1
               return text
 
-          # 0. تثبيت إصدار Kotlin مستقر لتجنب فشل تحميل 2.3.20
+          # 0. تثبيت إصدار Kotlin مستقر
           for settings_file in [Path("android/settings.gradle.kts"), Path("android/settings.gradle")]:
               if settings_file.exists():
                   s_content = settings_file.read_text(encoding="utf-8")
@@ -83,7 +83,7 @@ jobs:
                   )
                   settings_file.write_text(s_content, encoding="utf-8")
 
-          # 1. تعديل AndroidManifest.xml وإضافة الصلاحيات ومعرّف AdMob
+          # 1. تعديل AndroidManifest.xml
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
           if manifest_path.exists():
               manifest = manifest_path.read_text(encoding="utf-8")
@@ -97,15 +97,16 @@ jobs:
 
               manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
 
+              # مهم: حط معرّف AdMob الحقيقي ديالك هنا (بدل الـ Test ID)
               admob_meta = '''        <meta-data
               android:name="com.google.android.gms.ads.APPLICATION_ID"
-              android:value="ca-app-pub-3940256099942544~3347511713"/>'''
+              android:value="ca-app-pub-XXXXXXXXXXXXXXXX\~XXXXXXXXXX"/>'''
               if "com.google.android.gms.ads.APPLICATION_ID" not in manifest:
                   manifest = manifest.replace('</application>', admob_meta + '\n    </application>', 1)
 
               manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. ضمان وجود ملف قواعد ProGuard في المسار الصحيح android/app/proguard-rules.pro
+          # 2. قواعد ProGuard محسّنة
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_path.parent.mkdir(parents=True, exist_ok=True)
           proguard_rules = textwrap.dedent('''\
@@ -113,6 +114,10 @@ jobs:
               -keepclassmembers class * {
                   @android.webkit.JavascriptInterface <methods>;
               }
+
+              -keep class com.rifkoora.app.** { *; }
+              -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
+
               -keep class io.flutter.app.** { *; }
               -keep class io.flutter.plugin.** { *; }
               -keep class io.flutter.util.** { *; }
@@ -120,11 +125,19 @@ jobs:
               -keep class io.flutter.** { *; }
               -keep class io.flutter.embedding.** { *; }
               -dontwarn io.flutter.embedding.**
+
               -keep class com.google.android.gms.ads.** { *; }
               -dontwarn com.google.android.gms.ads.**
+              -keep class com.google.android.gms.** { *; }
+              -dontwarn com.google.android.gms.**
+
+              -keep class **.models.** { *; }
+              -keepclassmembers class * {
+                  @com.google.gson.annotations.SerializedName <fields>;
+              }
           ''')
           proguard_path.write_text(proguard_rules, encoding="utf-8")
-          print("proguard-rules.pro exists:", proguard_path.resolve(), proguard_path.exists())
+          print("proguard-rules.pro created successfully")
 
           # 3. إنشاء ملف key.properties
           Path("android/key.properties").write_text(
@@ -135,7 +148,7 @@ jobs:
               encoding="utf-8",
           )
 
-          # 4. ربط التوقيع ورفع minSdk إلى 23 وتفعيل R8 وربط proguard-rules.pro
+          # 4. إعداد build.gradle
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
