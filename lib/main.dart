@@ -6,10 +6,10 @@ import 'api_service.dart';
 import 'app_config.dart';
 import 'match_details_page.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AdService.init();
   runApp(const RifGoalApp());
-  AdService.init();
 }
 
 class RifGoalApp extends StatefulWidget {
@@ -739,7 +739,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
               Text(
                 _liveOnly
                     ? '🔴 المباريات المباشرة (${displayedMatches.length})'
-                    : '📅 $_selectedLocalDate (${displayedMatches.length})',
+                    : '📅 \( _selectedLocalDate ( \){displayedMatches.length})',
                 style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
@@ -1051,7 +1051,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            'مباشر ${minStr.isNotEmpty ? minStr : ''}${pulse ? ' •' : ''}',
+                            'مباشر \( {minStr.isNotEmpty ? minStr : ''} \){pulse ? ' •' : ''}',
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
@@ -1305,7 +1305,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                         SizedBox(
                           width: 38,
                           child: Text(
-                            '${r['gf'] ?? 0}:${r['ga'] ?? 0}',
+                            '\( {r['gf'] ?? 0}: \){r['ga'] ?? 0}',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                                 fontSize: 11, color: AppConfig.textGray),
