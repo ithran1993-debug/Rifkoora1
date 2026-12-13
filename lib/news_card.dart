@@ -13,9 +13,19 @@ class NewsCard extends StatelessWidget {
     this.onTap,
   });
 
+  bool _isValidImageUrl(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return false;
+    final uri = Uri.tryParse(trimmed);
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final validImage = _isValidImageUrl(news.imageUrl);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
@@ -26,9 +36,9 @@ class NewsCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (news.imageUrl.isNotEmpty)
+            if (validImage)
               CachedNetworkImage(
-                imageUrl: news.imageUrl,
+                imageUrl: news.imageUrl.trim(),
                 height: 190,
                 width: double.infinity,
                 fit: BoxFit.cover,
