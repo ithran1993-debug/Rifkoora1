@@ -48,6 +48,49 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return fallback;
   }
 
+  List _extractListByKeys(Map source, List<String> keys) {
+    for (final key in keys) {
+      final val = source[key];
+      if (val is List && val.isNotEmpty) {
+        return val;
+      }
+    }
+    return const [];
+  }
+
+  Map _extractTeamLineup(Map lineups, bool isHome) {
+    final primaryKeys = isHome
+        ? ['home', 'homeTeam', 'homeLineup', 'team1']
+        : ['away', 'awayTeam', 'awayLineup', 'team2'];
+    for (final key in primaryKeys) {
+      final candidate = lineups[key];
+      if (candidate is Map && candidate.isNotEmpty) {
+        return candidate;
+      }
+    }
+    return const {};
+  }
+
+  String _extractCoachName(Map teamData) {
+    final coach = teamData['coach'];
+    if (coach is Map) {
+      return _pickFirstNonEmpty([coach['name'], coach['title']]);
+    }
+    return _pickFirstNonEmpty([
+      teamData['coachName'],
+      teamData['coach'],
+      teamData['manager'],
+    ]);
+  }
+
+  String _extractCoachPhoto(Map teamData) {
+    final coach = teamData['coach'];
+    if (coach is Map) {
+      return _pickFirstNonEmpty([coach['photo'], coach['image'], coach['avatar']]);
+    }
+    return _pickFirstNonEmpty([teamData['coachPhoto']]);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -560,13 +603,26 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   Widget _buildTacticalLineupView(Map d, bool isWide) {
     final m = _asMap(widget.match);
     final lineups = _asMap(d['lineups']);
-    final teamData = _selectedHomeLineup
-        ? _asMap(lineups['home'])
-        : _asMap(lineups['away']);
-    final starters = _asList(teamData['starters']).whereType().toList();
-    final bench = _asList(teamData['bench']).whereType().toList();
-    final coach = teamData['coach'] is Map ? _asMap(teamData['coach']) : null;
-    final formation = teamData['formation']?.toString() ?? '';
+    final teamData = _extractTeamLineup(lineups, _selectedHomeLineup);
+    final starters = _extractListByKeys(teamData, [
+      'starters',
+      'startingXI',
+      'starting_xi',
+      'players',
+      'lineup',
+    ]).whereType().toList();
+    final bench = _extractListByKeys(teamData, [
+      'bench',
+      'substitutes',
+      'subs',
+    ]).whereType().toList();
+    final coachName = _extractCoachName(teamData);
+    final coachPhoto = _extractCoachPhoto(teamData);
+    final formation = _pickFirstNonEmpty([
+      teamData['formation'],
+      teamData['system'],
+      teamData['tactics'],
+    ]);
 
     return ListView(
       padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14, vertical: 14),
@@ -656,7 +712,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         else ...[
           _buildPitchWidget(starters, formation),
           const SizedBox(height: 14),
-          if (coach != null) ...[
+          if (coachName.isNotEmpty) ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
@@ -666,7 +722,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
               ),
               child: Row(
                 children: [
-                  _playerAvatar(coach['photo']?.toString(), radius: 22),
+                  _playerAvatar(coachPhoto, radius: 22),
                   const SizedBox(width: 12),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -676,7 +732,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                               color: AppConfig.textGray, fontSize: 12)),
                       const SizedBox(height: 2),
                       Text(
-                        coach['name']?.toString() ?? '',
+                        coachName,
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14.5,
@@ -710,7 +766,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
               child: Column(
                 children: bench.asMap().entries.map((entry) {
                   final isLast = entry.key == bench.length - 1;
-                  final b = entry.value;
+                  final b = _asMap(entry.value);
                   return Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 10),
@@ -723,13 +779,17 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                     ),
                     child: Row(
                       children: [
-                        _playerAvatar(b['photo']?.toString(),
-                            radius: 18, iconSize: 18),
+                        _playerAvatar(
+                            _pickFirstNonEmpty(
+                                [b['photo'], b['image'], b['avatar']]),
+                            radius: 18,
+                            iconSize: 18),
                         const SizedBox(width: 10),
                         SizedBox(
                           width: 26,
                           child: Text(
-                            '${b['number'] ?? ''}',
+                            _pickFirstNonEmpty(
+                                [b['number'], b['shirtNumber'], b['jersey']]),
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               color: AppConfig.primaryBlue,
@@ -738,7 +798,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                         ),
                         Expanded(
                           child: Text(
-                            b['name']?.toString() ?? '',
+                            _pickFirstNonEmpty([b['name'], b['playerName']]),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13.5,
@@ -748,8 +808,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                             ),
                           ),
                         ),
-                        if ((b['rating'] ?? '').toString().isNotEmpty)
-                          _ratingBadge(b['rating'].toString()),
+                        if (_pickFirstNonEmpty([b['rating']]).isNotEmpty)
+                          _ratingBadge(_pickFirstNonEmpty([b['rating']])),
                       ],
                     ),
                   );
@@ -797,7 +857,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: list
-                        .map((p) => Flexible(child: _buildPlayerNode(p)))
+                        .map((p) => Flexible(child: _buildPlayerNode(_asMap(p))))
                         .toList(),
                   ),
                 );
@@ -832,7 +892,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   List<List> _groupPlayersIntoRows(List starters, String formation) {
-    if (starters.isEmpty) return const [];
+    final safeStarters = starters.whereType().toList();
+    if (safeStarters.isEmpty) return const [];
 
     final parts = formation
         .split('-')
@@ -840,10 +901,18 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         .where((n) => n > 0)
         .toList();
 
-    final gkList = starters.where((p) => p['position'] == 1).toList();
-    final gk = gkList.isNotEmpty ? [gkList.first] : [starters.first];
-    final outfield =
-        starters.where((p) => p['id'] != gk.first['id']).toList();
+    final gkList = safeStarters
+        .where((p) => p is Map && (p['position'] == 1 || p['isGoalkeeper'] == true))
+        .toList();
+    final gk = gkList.isNotEmpty ? [gkList.first] : [safeStarters.first];
+    final gkMap = _asMap(gk.first);
+    final outfield = safeStarters.where((p) {
+      final pm = _asMap(p);
+      if (gkMap['id'] != null && pm['id'] != null) {
+        return pm['id'] != gkMap['id'];
+      }
+      return p != gk.first;
+    }).toList();
 
     if (parts.isNotEmpty && outfield.length >= 10) {
       final List<List> lines = [gk];
@@ -868,17 +937,18 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         gk,
       ];
     }
-    return [starters];
+    return [safeStarters];
   }
 
   Widget _buildPlayerNode(Map p) {
-    final name = (p['name'] ?? '').toString().trim();
-    final parts = name.split(' ');
+    final name = _pickFirstNonEmpty([p['name'], p['playerName']]);
+    final parts = name.split(RegExp(r'\s+'));
     final shortName =
         parts.length > 2 ? '${parts.first} ${parts.last}' : name;
-    final number = p['number']?.toString() ?? '';
-    final rating = p['rating']?.toString() ?? '';
-    final photo = p['photo']?.toString() ?? '';
+    final number =
+        _pickFirstNonEmpty([p['number'], p['shirtNumber'], p['jersey']]);
+    final rating = _pickFirstNonEmpty([p['rating']]);
+    final photo = _pickFirstNonEmpty([p['photo'], p['image'], p['avatar']]);
     final hasGoal = p['hasGoal'] == true;
 
     return Padding(
@@ -1016,7 +1086,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       itemCount: stats.length,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (_, idx) {
-        final s = stats[idx];
+        final s = _asMap(stats[idx]);
         final hStr = s['home']?.toString() ?? '0';
         final aStr = s['away']?.toString() ?? '0';
         final hNum = double.tryParse(hStr.replaceAll('%', '').trim()) ?? 0.0;
@@ -1088,7 +1158,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       itemCount: h2h.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, idx) {
-        final item = h2h[idx];
+        final item = _asMap(h2h[idx]);
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
@@ -1149,7 +1219,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   Widget _buildMiniStandingsView(bool isWide) {
     final standings = widget.leagueStandings
         .whereType()
-        .map((e) => Map<String, dynamic>.from(e))
+        .map((e) => Map<String, dynamic>.from(_asMap(e)))
         .toList();
 
     standings.sort((a, b) {
