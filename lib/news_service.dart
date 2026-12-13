@@ -71,15 +71,23 @@ class NewsService {
   }
 
   List<FootballNews> _convertList(List items) {
-    return items
-        .whereType<Map>()
-        .map(
-          (item) => FootballNews.fromJson(
-            Map<String, dynamic>.from(item),
-          ),
-        )
-        .where((news) => news.title.isNotEmpty)
-        .toList();
+    final result = <FootballNews>[];
+
+    for (final item in items) {
+      if (item is! Map) continue;
+      try {
+        final news = FootballNews.fromJson(
+          Map<String, dynamic>.from(item),
+        );
+        if (news.title.isNotEmpty) {
+          result.add(news);
+        }
+      } catch (_) {
+        // تجاهل العنصر التالف أو غير المتوافق بدلاً من إسقاط القائمة بالكامل
+      }
+    }
+
+    return result;
   }
 
   void dispose() {
