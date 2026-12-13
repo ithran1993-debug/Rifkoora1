@@ -6,8 +6,7 @@ import 'api_config.dart';
 import 'news_model.dart';
 
 class NewsService {
-  NewsService({http.Client? client})
-      : _client = client ?? http.Client();
+  NewsService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
 
@@ -87,7 +86,29 @@ class NewsService {
       }
     }
 
-    return result;
+    if (result.length <= 1) return result;
+
+    final indexed = result.asMap().entries.toList();
+    final hasValidDates = indexed.any((e) => e.value.parsedDate != null);
+
+    if (hasValidDates) {
+      indexed.sort((a, b) {
+        final da = a.value.parsedDate;
+        final db = b.value.parsedDate;
+        if (da != null && db != null) {
+          final cmp = db.compareTo(da);
+          if (cmp != 0) return cmp;
+          return b.key.compareTo(a.key);
+        }
+        if (da != null) return -1;
+        if (db != null) return 1;
+        return b.key.compareTo(a.key);
+      });
+      return indexed.map((e) => e.value).toList();
+    }
+
+    // إذا لم تتوفر تواريخ في الأخبار، نعكس القائمة لتظهر الإضافات الأحدث أولاً
+    return result.reversed.toList();
   }
 
   void dispose() {
