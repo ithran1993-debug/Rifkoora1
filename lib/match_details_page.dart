@@ -543,7 +543,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         _pickFirstNonEmpty([m['commentator'], d['commentator']]);
     final refereeVal = _pickFirstNonEmpty([d['referee'], m['referee']]);
 
-    final List> items = [
+        final List> items = [
+
       {'label': '🏆 البطولة', 'value': leagueVal},
       if (roundVal.isNotEmpty) {'label': '📌 الجولة', 'value': roundVal},
       {'label': '📅 التاريخ', 'value': dateVal},
