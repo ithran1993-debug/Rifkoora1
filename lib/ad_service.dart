@@ -6,7 +6,8 @@ import 'package:http/http.dart' as http;
 class AdService {
   static bool adsEnabled = false;
   static String bannerAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
-  static String interstitialAdUnitId = 'ca-app-pub-3940256099942544/1033173712';
+  static String interstitialAdUnitId =
+      'ca-app-pub-3940256099942544/1033173712';
 
   static Future<void> init() async {
     try {
@@ -19,23 +20,42 @@ class AdService {
 
   static Future<void> fetchRemoteConfig() async {
     try {
-      // رابط إعدادات الإعلانات من Cloudflare Worker الخاص بك
       final response = await http
-          .get(Uri.parse('https://rifgoal-proxy.ithran1993.workers.dev/ads-config'))
+          .get(
+            Uri.parse(
+              'https://rifgoal-proxy.ithran1993.workers.dev/ads-config',
+            ),
+          )
           .timeout(const Duration(seconds: 5));
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final appAds = data['app_ads'];
-        if (appAds != null) {
-          adsEnabled = appAds['enabled'] == true;
-          if (appAds['banner_id'] != null && appAds['banner_id'].toString().isNotEmpty) {
-            bannerAdUnitId = appAds['banner_id'];
-          }
-          if (appAds['interstitial_id'] != null && appAds['interstitial_id'].toString().isNotEmpty) {
-            interstitialAdUnitId = appAds['interstitial_id'];
-          }
+      if (response.statusCode != 200) {
+        adsEnabled = false;
+        return;
+      }
+
+      final body = utf8.decode(response.bodyBytes, allowMalformed: true);
+      final decoded = jsonDecode(body);
+      if (decoded is! Map) {
+        adsEnabled = false;
+        return;
+      }
+
+      final appAds = decoded['app_ads'];
+      if (appAds is Map) {
+        adsEnabled = appAds['enabled'] == true;
+
+        final remoteBanner = appAds['banner_id']?.toString().trim() ?? '';
+        if (remoteBanner.isNotEmpty) {
+          bannerAdUnitId = remoteBanner;
         }
+
+        final remoteInterstitial =
+            appAds['interstitial_id']?.toString().trim() ?? '';
+        if (remoteInterstitial.isNotEmpty) {
+          interstitialAdUnitId = remoteInterstitial;
+        }
+      } else {
+        adsEnabled = false;
       }
     } catch (_) {
       adsEnabled = false;
@@ -63,24 +83,44 @@ class _SmartBannerAdState extends State<SmartBannerAd> {
   }
 
   void _loadAd() {
-    _bannerAd = BannerAd(
+    _bannerAd?.dispose();
+    _bannerAd = null;
+    _isLoaded = false;
+
+    final ad = BannerAd(
       adUnitId: AdService.bannerAdUnitId,
       request: const AdRequest(),
       size: AdSize.banner,
       listener: BannerAdListener(
-        onAdLoaded: (ad) {
-          if (mounted) setState(() => _isLoaded = true);
+        onAdLoaded: (loadedAd) {
+          if (!mounted) {
+            loadedAd.dispose();
+            return;
+          }
+          setState(() {
+            _bannerAd = loadedAd as BannerAd;
+            _isLoaded = true;
+          });
         },
-        onAdFailedToLoad: (ad, err) {
-          ad.dispose();
+        onAdFailedToLoad: (failedAd, err) {
+          failedAd.dispose();
+          if (mounted) {
+            setState(() {
+              _bannerAd = null;
+              _isLoaded = false;
+            });
+          }
         },
       ),
-    )..load();
+    );
+
+    ad.load();
   }
 
   @override
   void dispose() {
     _bannerAd?.dispose();
+    _bannerAd = null;
     super.dispose();
   }
 
