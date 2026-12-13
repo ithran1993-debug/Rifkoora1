@@ -86,7 +86,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   String _extractCoachPhoto(Map teamData) {
     final coach = teamData['coach'];
     if (coach is Map) {
-      return _pickFirstNonEmpty([coach['photo'], coach['image'], coach['avatar']]);
+      return _pickFirstNonEmpty(
+          [coach['photo'], coach['image'], coach['avatar']]);
     }
     return _pickFirstNonEmpty([teamData['coachPhoto']]);
   }
@@ -528,13 +529,18 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
 
   Widget _buildMatchInfoView(Map d, bool isWide) {
     final m = _asMap(widget.match);
-    final leagueVal = _pickFirstNonEmpty([m['league'], d['league']], fallback: '-');
+    final leagueVal =
+        _pickFirstNonEmpty([m['league'], d['league']], fallback: '-');
     final roundVal = _pickFirstNonEmpty([d['round'], m['round']]);
     final dateVal = _pickFirstNonEmpty([m['date'], d['date']], fallback: '-');
-    final timeVal = _pickFirstNonEmpty([widget.localTime, m['time'], d['time']], fallback: '-');
-    final stadiumVal = _pickFirstNonEmpty([d['stadium'], m['stadium'], d['venue'], m['venue']]);
+    final timeVal = _pickFirstNonEmpty(
+        [widget.localTime, m['time'], d['time']],
+        fallback: '-');
+    final stadiumVal = _pickFirstNonEmpty(
+        [d['stadium'], m['stadium'], d['venue'], m['venue']]);
     final channelVal = _pickFirstNonEmpty([m['channel'], d['channel']]);
-    final commentatorVal = _pickFirstNonEmpty([m['commentator'], d['commentator']]);
+    final commentatorVal =
+        _pickFirstNonEmpty([m['commentator'], d['commentator']]);
     final refereeVal = _pickFirstNonEmpty([d['referee'], m['referee']]);
 
     final List> items = [
@@ -543,9 +549,12 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       {'label': '📅 التاريخ', 'value': dateVal},
       {'label': '⏰ التوقيت', 'value': timeVal},
       if (stadiumVal.isNotEmpty) {'label': '🏟️ الملعب', 'value': stadiumVal},
-      if (channelVal.isNotEmpty) {'label': '📺 القناة الناقلة', 'value': channelVal},
-      if (commentatorVal.isNotEmpty) {'label': '🎙️ المعلق', 'value': commentatorVal},
-      if (refereeVal.isNotEmpty) {'label': '🏁 حكم المباراة', 'value': refereeVal},
+      if (channelVal.isNotEmpty)
+        {'label': '📺 القناة الناقلة', 'value': channelVal},
+      if (commentatorVal.isNotEmpty)
+        {'label': '🎙️ المعلق', 'value': commentatorVal},
+      if (refereeVal.isNotEmpty)
+        {'label': '🏁 حكم المباراة', 'value': refereeVal},
     ];
 
     return ListView(
@@ -766,7 +775,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
               child: Column(
                 children: bench.asMap().entries.map((entry) {
                   final isLast = entry.key == bench.length - 1;
-                  final b = _asMap(entry.value);
+                  final b = entry.value;
                   return Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 10),
@@ -849,15 +858,12 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: rows.map((rowPlayers) {
-                final list = rowPlayers is List
-                    ? rowPlayers.whereType().toList()
-                    : const [];
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: list
-                        .map((p) => Flexible(child: _buildPlayerNode(_asMap(p))))
+                    children: rowPlayers
+                        .map((p) => Flexible(child: _buildPlayerNode(p)))
                         .toList(),
                   ),
                 );
@@ -892,8 +898,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   List<List> _groupPlayersIntoRows(List starters, String formation) {
-    final safeStarters = starters.whereType().toList();
-    if (safeStarters.isEmpty) return const [];
+    if (starters.isEmpty) return const [];
 
     final parts = formation
         .split('-')
@@ -901,15 +906,13 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         .where((n) => n > 0)
         .toList();
 
-    final gkList = safeStarters
-        .where((p) => p is Map && (p['position'] == 1 || p['isGoalkeeper'] == true))
+    final gkList = starters
+        .where((p) => p['position'] == 1 || p['isGoalkeeper'] == true)
         .toList();
-    final gk = gkList.isNotEmpty ? [gkList.first] : [safeStarters.first];
-    final gkMap = _asMap(gk.first);
-    final outfield = safeStarters.where((p) {
-      final pm = _asMap(p);
-      if (gkMap['id'] != null && pm['id'] != null) {
-        return pm['id'] != gkMap['id'];
+    final gk = gkList.isNotEmpty ? [gkList.first] : [starters.first];
+    final outfield = starters.where((p) {
+      if (gk.first['id'] != null && p['id'] != null) {
+        return p['id'] != gk.first['id'];
       }
       return p != gk.first;
     }).toList();
@@ -937,7 +940,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         gk,
       ];
     }
-    return [safeStarters];
+    return [starters];
   }
 
   Widget _buildPlayerNode(Map p) {
@@ -1086,7 +1089,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       itemCount: stats.length,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (_, idx) {
-        final s = _asMap(stats[idx]);
+        final s = stats[idx];
         final hStr = s['home']?.toString() ?? '0';
         final aStr = s['away']?.toString() ?? '0';
         final hNum = double.tryParse(hStr.replaceAll('%', '').trim()) ?? 0.0;
@@ -1158,7 +1161,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       itemCount: h2h.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, idx) {
-        final item = _asMap(h2h[idx]);
+        final item = h2h[idx];
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
@@ -1219,7 +1222,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   Widget _buildMiniStandingsView(bool isWide) {
     final standings = widget.leagueStandings
         .whereType()
-        .map((e) => Map<String, dynamic>.from(_asMap(e)))
+        .map((e) => Map<String, dynamic>.from(e))
         .toList();
 
     standings.sort((a, b) {
