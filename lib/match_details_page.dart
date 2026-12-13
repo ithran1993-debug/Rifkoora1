@@ -38,6 +38,16 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return value is List ? value : const [];
   }
 
+  String _pickFirstNonEmpty(List<dynamic> candidates, {String fallback = ''}) {
+    for (final c in candidates) {
+      final str = (c ?? '').toString().trim();
+      if (str.isNotEmpty && str.toLowerCase() != 'null') {
+        return str;
+      }
+    }
+    return fallback;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -77,109 +87,146 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         backgroundColor:
             widget.isDark ? const Color(0xFF0B1120) : AppConfig.pageBg,
         body: SafeArea(
-          child: Column(
-            children: [
-              Container(
-                color: const Color(0xFF121518),
-                padding: const EdgeInsets.only(top: 8, left: 12, right: 12),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.arrow_back,
-                              color: Colors.white),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                        Expanded(
-                          child: Text(
-                            m['league']?.toString() ?? '',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.refresh,
-                              color: Colors.white70, size: 20),
-                          onPressed: () {
-                            setState(() => _loadingDetails = true);
-                            _load();
-                          },
-                        ),
-                      ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 600;
+              return Column(
+                children: [
+                  Container(
+                    color: const Color(0xFF121518),
+                    padding: EdgeInsets.only(
+                      top: 8,
+                      left: isWide ? 24 : 12,
+                      right: isWide ? 24 : 12,
                     ),
-                    const SizedBox(height: 6),
-                    Row(
+                    child: Column(
                       children: [
-                        Expanded(
-                          child: Column(
-                            children: [
-                              _bigLogo(m['homeLogo']?.toString()),
-                              const SizedBox(height: 8),
-                              Text(
-                                m['home']?.toString() ?? '',
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.arrow_back,
+                                  color: Colors.white),
+                              onPressed: () => Navigator.pop(context),
+                            ),
+                            Expanded(
+                              child: Text(
+                                _pickFirstNonEmpty([m['league'], d['league']]),
                                 textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white70,
                                   fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.refresh,
+                                  color: Colors.white70, size: 20),
+                              onPressed: () {
+                                setState(() => _loadingDetails = true);
+                                _load();
+                              },
+                            ),
+                          ],
                         ),
-                        Column(
+                        const SizedBox(height: 6),
+                        Row(
                           children: [
-                            Text(
-                              (!widget.isLive && status == 'NS')
-                                  ? widget.localTime
-                                  : '${m['scoreHome'] ?? 0} - ${m['scoreAway'] ?? 0}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 28,
-                                letterSpacing: 1.5,
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  _bigLogo(_pickFirstNonEmpty(
+                                      [m['homeLogo'], d['homeLogo']])),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    _pickFirstNonEmpty([m['home']]),
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: widget.isLive
-                                    ? const Color(0xFF451419)
-                                    : Colors.white12,
-                                borderRadius: BorderRadius.circular(14),
-                                border: widget.isLive
-                                    ? Border.all(
-                                        color: Colors.redAccent.withOpacity(0.5))
-                                    : null,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+                            Column(
+                              children: [
+                                Text(
+                                  (!widget.isLive && status == 'NS')
+                                      ? widget.localTime
+                                      : '${m['scoreHome'] ?? 0} - ${m['scoreAway'] ?? 0}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 28,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: widget.isLive
+                                        ? const Color(0xFF451419)
+                                        : Colors.white12,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: widget.isLive
+                                        ? Border.all(
+                                            color: Colors.redAccent
+                                                .withOpacity(0.5))
+                                        : null,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (widget.isLive) ...[
+                                        const Icon(Icons.circle,
+                                            size: 8, color: Colors.redAccent),
+                                        const SizedBox(width: 6),
+                                      ],
+                                      Text(
+                                        widget.isLive
+                                            ? (widget.liveMinute.isNotEmpty
+                                                ? widget.liveMinute
+                                                : 'مباشر')
+                                            : (status == 'FT'
+                                                ? 'انتهت'
+                                                : 'لم تبدأ'),
+                                        style: TextStyle(
+                                          color: widget.isLive
+                                              ? Colors.redAccent
+                                              : Colors.white70,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Expanded(
+                              child: Column(
                                 children: [
-                                  if (widget.isLive) ...[
-                                    const Icon(Icons.circle,
-                                        size: 8, color: Colors.redAccent),
-                                    const SizedBox(width: 6),
-                                  ],
+                                  _bigLogo(_pickFirstNonEmpty(
+                                      [m['awayLogo'], d['awayLogo']])),
+                                  const SizedBox(height: 8),
                                   Text(
-                                    widget.isLive
-                                        ? (widget.liveMinute.isNotEmpty
-                                            ? widget.liveMinute
-                                            : 'مباشر')
-                                        : (status == 'FT' ? 'انتهت' : 'لم تبدأ'),
-                                    style: TextStyle(
-                                      color: widget.isLive
-                                          ? Colors.redAccent
-                                          : Colors.white70,
-                                      fontSize: 12,
+                                    _pickFirstNonEmpty([m['away']]),
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
                                       fontWeight: FontWeight.bold,
+                                      fontSize: 13.5,
                                     ),
                                   ),
                                 ],
@@ -187,126 +234,112 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                             ),
                           ],
                         ),
-                        Expanded(
-                          child: Column(
-                            children: [
-                              _bigLogo(m['awayLogo']?.toString()),
-                              const SizedBox(height: 8),
-                              Text(
-                                m['away']?.toString() ?? '',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13.5,
+                        if (goalsList.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          const Divider(color: Colors.white12, height: 1),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: goalsList
+                                        .where((g) =>
+                                            g is Map && g['isHome'] == true)
+                                        .map((g) {
+                                      final gm = _asMap(g);
+                                      return Text(
+                                        "${gm['player'] ?? ''} ${gm['time'] ?? ''}",
+                                        style: const TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11.5),
+                                      );
+                                    }).toList(),
+                                  ),
                                 ),
-                              ),
-                            ],
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 10),
+                                  child: Icon(Icons.sports_soccer,
+                                      size: 14, color: Colors.white54),
+                                ),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: goalsList
+                                        .where((g) =>
+                                            g is Map && g['isHome'] != true)
+                                        .map((g) {
+                                      final gm = _asMap(g);
+                                      return Text(
+                                        "${gm['player'] ?? ''} ${gm['time'] ?? ''}",
+                                        style: const TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11.5),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else
+                          const SizedBox(height: 14),
+                        SizedBox(
+                          height: 42,
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: tabs.length,
+                            itemBuilder: (ctx, i) {
+                              final active = _subTabIndex == i;
+                              return GestureDetector(
+                                onTap: () => setState(() => _subTabIndex = i),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14),
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        color: active
+                                            ? Colors.white
+                                            : Colors.transparent,
+                                        width: 2.5,
+                                      ),
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    tabs[i],
+                                    style: TextStyle(
+                                      color: active
+                                          ? Colors.white
+                                          : Colors.white54,
+                                      fontWeight: active
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ),
                       ],
                     ),
-                    if (goalsList.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      const Divider(color: Colors.white12, height: 1),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: goalsList
-                                    .where((g) => g is Map && g['isHome'] == true)
-                                    .map((g) {
-                                      final gm = _asMap(g);
-                                      return Text(
-                                        "${gm['player'] ?? ''} ${gm['time'] ?? ''}",
-                                        style: const TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 11.5),
-                                      );
-                                    })
-                                    .toList(),
-                              ),
-                            ),
-                            const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 10),
-                              child: Icon(Icons.sports_soccer,
-                                  size: 14, color: Colors.white54),
-                            ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: goalsList
-                                    .where((g) => g is Map && g['isHome'] != true)
-                                    .map((g) {
-                                      final gm = _asMap(g);
-                                      return Text(
-                                        "${gm['player'] ?? ''} ${gm['time'] ?? ''}",
-                                        style: const TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 11.5),
-                                      );
-                                    })
-                                    .toList(),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ] else
-                      const SizedBox(height: 14),
-                    SizedBox(
-                      height: 42,
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: tabs.length,
-                        itemBuilder: (ctx, i) {
-                          final active = _subTabIndex == i;
-                          return GestureDetector(
-                            onTap: () => setState(() => _subTabIndex = i),
-                            child: Container(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 14),
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  bottom: BorderSide(
-                                    color: active
-                                        ? Colors.white
-                                        : Colors.transparent,
-                                    width: 2.5,
-                                  ),
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                tabs[i],
-                                style: TextStyle(
-                                  color: active ? Colors.white : Colors.white54,
-                                  fontWeight: active
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: _loadingDetails
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                            color: AppConfig.primaryBlue))
-                    : _buildSubTabBody(d),
-              ),
-            ],
+                  ),
+                  Expanded(
+                    child: _loadingDetails
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                                color: AppConfig.primaryBlue))
+                        : _buildSubTabBody(d, isWide),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -363,29 +396,27 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildSubTabBody(Map d) {
+  Widget _buildSubTabBody(Map d, bool isWide) {
     switch (_subTabIndex) {
       case 0:
-        return _buildEventsView(d);
+        return _buildEventsView(d, isWide);
       case 1:
-        return _buildMatchInfoView(d);
+        return _buildMatchInfoView(d, isWide);
       case 2:
-        return _buildTacticalLineupView(d);
+        return _buildTacticalLineupView(d, isWide);
       case 3:
-        return _buildStatsView(d);
+        return _buildStatsView(d, isWide);
       case 4:
-        return _buildH2HView(d);
+        return _buildH2HView(d, isWide);
       case 5:
-        return _buildMiniStandingsView();
+        return _buildMiniStandingsView(isWide);
       default:
-        return _buildEventsView(d);
+        return _buildEventsView(d, isWide);
     }
   }
 
-  Widget _buildEventsView(Map d) {
-    final events = _asList(d['events'])
-        .whereType()
-        .toList();
+  Widget _buildEventsView(Map d, bool isWide) {
+    final events = _asList(d['events']).whereType().toList();
     if (events.isEmpty) {
       return const Center(
         child: Text('لا توجد أحداث مسجلة لهذه المباراة حتى الآن.',
@@ -393,7 +424,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14, vertical: 14),
       itemCount: events.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, idx) {
@@ -452,29 +483,30 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildMatchInfoView(Map d) {
+  Widget _buildMatchInfoView(Map d, bool isWide) {
     final m = _asMap(widget.match);
-    final List items = [
-      {'label': '🏆 البطولة', 'value': m['league']?.toString() ?? '-'},
-      if ((d['round'] ?? '').toString().isNotEmpty)
-        {'label': '📌 الجولة', 'value': d['round'].toString()},
-      {'label': '📅 التاريخ', 'value': m['date']?.toString() ?? '-'},
-      {'label': '⏰ التوقيت', 'value': widget.localTime},
-      if ((d['stadium'] ?? m['stadium'] ?? '').toString().isNotEmpty)
-        {
-          'label': '🏟️ الملعب',
-          'value': (d['stadium'] ?? m['stadium']).toString()
-        },
-      if ((m['channel'] ?? '').toString().isNotEmpty)
-        {'label': '📺 القناة الناقلة', 'value': m['channel'].toString()},
-      if ((m['commentator'] ?? '').toString().isNotEmpty)
-        {'label': '🎙️ المعلق', 'value': m['commentator'].toString()},
-      if ((d['referee'] ?? '').toString().isNotEmpty)
-        {'label': '🏁 حكم المباراة', 'value': d['referee'].toString()},
+    final leagueVal = _pickFirstNonEmpty([m['league'], d['league']], fallback: '-');
+    final roundVal = _pickFirstNonEmpty([d['round'], m['round']]);
+    final dateVal = _pickFirstNonEmpty([m['date'], d['date']], fallback: '-');
+    final timeVal = _pickFirstNonEmpty([widget.localTime, m['time'], d['time']], fallback: '-');
+    final stadiumVal = _pickFirstNonEmpty([d['stadium'], m['stadium'], d['venue'], m['venue']]);
+    final channelVal = _pickFirstNonEmpty([m['channel'], d['channel']]);
+    final commentatorVal = _pickFirstNonEmpty([m['commentator'], d['commentator']]);
+    final refereeVal = _pickFirstNonEmpty([d['referee'], m['referee']]);
+
+    final List> items = [
+      {'label': '🏆 البطولة', 'value': leagueVal},
+      if (roundVal.isNotEmpty) {'label': '📌 الجولة', 'value': roundVal},
+      {'label': '📅 التاريخ', 'value': dateVal},
+      {'label': '⏰ التوقيت', 'value': timeVal},
+      if (stadiumVal.isNotEmpty) {'label': '🏟️ الملعب', 'value': stadiumVal},
+      if (channelVal.isNotEmpty) {'label': '📺 القناة الناقلة', 'value': channelVal},
+      if (commentatorVal.isNotEmpty) {'label': '🎙️ المعلق', 'value': commentatorVal},
+      if (refereeVal.isNotEmpty) {'label': '🏁 حكم المباراة', 'value': refereeVal},
     ];
 
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14, vertical: 14),
       children: [
         Container(
           decoration: BoxDecoration(
@@ -499,13 +531,14 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(row['label'].toString(),
+                    Text(row['label'] ?? '',
                         style: const TextStyle(
                             color: AppConfig.textGray,
                             fontWeight: FontWeight.bold)),
+                    const SizedBox(width: 12),
                     Flexible(
                       child: Text(
-                        row['value'].toString(),
+                        row['value'] ?? '',
                         textAlign: TextAlign.left,
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
@@ -524,7 +557,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildTacticalLineupView(Map d) {
+  Widget _buildTacticalLineupView(Map d, bool isWide) {
     final m = _asMap(widget.match);
     final lineups = _asMap(d['lineups']);
     final teamData = _selectedHomeLineup
@@ -536,7 +569,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     final formation = teamData['formation']?.toString() ?? '';
 
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14, vertical: 14),
       children: [
         Container(
           padding: const EdgeInsets.all(4),
@@ -756,8 +789,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: rows.map((rowPlayers) {
-                final list =
-                    rowPlayers is List ? rowPlayers.whereType().toList() : const [];
+                final list = rowPlayers is List
+                    ? rowPlayers.whereType().toList()
+                    : const [];
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
@@ -797,9 +831,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  List _groupPlayersIntoRows(List starters, String formation) {
-    final safeStarters = starters.whereType().toList();
-    if (safeStarters.isEmpty) return const [];
+  List<List> _groupPlayersIntoRows(List starters, String formation) {
+    if (starters.isEmpty) return const [];
 
     final parts = formation
         .split('-')
@@ -807,13 +840,13 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         .where((n) => n > 0)
         .toList();
 
-    final gkList = safeStarters.where((p) => p['position'] == 1).toList();
-    final gk = gkList.isNotEmpty ? [gkList.first] : [safeStarters.first];
+    final gkList = starters.where((p) => p['position'] == 1).toList();
+    final gk = gkList.isNotEmpty ? [gkList.first] : [starters.first];
     final outfield =
-        safeStarters.where((p) => p['id'] != gk.first['id']).toList();
+        starters.where((p) => p['id'] != gk.first['id']).toList();
 
     if (parts.isNotEmpty && outfield.length >= 10) {
-      final List lines = [gk];
+      final List<List> lines = [gk];
       int cursor = 0;
       for (final count in parts) {
         if (cursor >= outfield.length) break;
@@ -835,7 +868,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         gk,
       ];
     }
-    return [safeStarters];
+    return [starters];
   }
 
   Widget _buildPlayerNode(Map p) {
@@ -969,7 +1002,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildStatsView(Map d) {
+  Widget _buildStatsView(Map d, bool isWide) {
     final stats = _asList(d['stats']).whereType().toList();
     if (stats.isEmpty) {
       return const Center(
@@ -979,7 +1012,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14, vertical: 14),
       itemCount: stats.length,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (_, idx) {
@@ -1041,7 +1074,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildH2HView(Map d) {
+  Widget _buildH2HView(Map d, bool isWide) {
     final h2h = _asList(d['h2h']).whereType().toList();
     if (h2h.isEmpty) {
       return const Center(
@@ -1051,7 +1084,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14, vertical: 14),
       itemCount: h2h.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, idx) {
@@ -1113,8 +1146,18 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildMiniStandingsView() {
-    final standings = widget.leagueStandings.whereType().toList();
+  Widget _buildMiniStandingsView(bool isWide) {
+    final standings = widget.leagueStandings
+        .whereType()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+
+    standings.sort((a, b) {
+      final ra = int.tryParse(a['rank']?.toString().trim() ?? '') ?? 9999;
+      final rb = int.tryParse(b['rank']?.toString().trim() ?? '') ?? 9999;
+      return ra.compareTo(rb);
+    });
+
     if (standings.isEmpty) {
       return const Center(
         child: Text('لا يتوفر جدول ترتيب لهذه البطولة.',
@@ -1123,9 +1166,11 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     }
 
     final m = _asMap(widget.match);
+    final homeName = (m['home'] ?? '').toString().trim();
+    final awayName = (m['away'] ?? '').toString().trim();
 
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14, vertical: 14),
       children: [
         Container(
           decoration: BoxDecoration(
@@ -1134,24 +1179,38 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             border: Border.all(color: AppConfig.borderColor),
           ),
           child: Column(
-            children: standings.map((r) {
-              final isMatchTeam = r['team'] == m['home'] ||
-                  r['team'] == m['away'];
+            children: standings.asMap().entries.map((entry) {
+              final isLast = entry.key == standings.length - 1;
+              final r = entry.value;
+              final teamName = (r['team'] ?? '').toString().trim();
+              final isMatchTeam = (homeName.isNotEmpty && teamName == homeName) ||
+                  (awayName.isNotEmpty && teamName == awayName);
+
               return Container(
-                color:
-                    isMatchTeam ? AppConfig.primaryBlue.withOpacity(0.08) : null,
+                decoration: BoxDecoration(
+                  color: isMatchTeam
+                      ? AppConfig.primaryBlue.withOpacity(0.08)
+                      : null,
+                  border: isLast
+                      ? null
+                      : const Border(
+                          bottom: BorderSide(
+                              color: AppConfig.borderColor, width: 0.6)),
+                ),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 24,
+                      width: 26,
                       child: Text('${r['rank'] ?? ''}',
                           style: const TextStyle(fontWeight: FontWeight.bold)),
                     ),
                     Expanded(
                       child: Text(
-                        r['team']?.toString() ?? '',
+                        teamName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontWeight:
                               isMatchTeam ? FontWeight.w900 : FontWeight.bold,
