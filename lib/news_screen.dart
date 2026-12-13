@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'news_model.dart';
 
 class NewsScreen extends StatefulWidget {
-  final List<NewsArticle> articles;
+  final List<FootballNews> articles;
 
   const NewsScreen({
     super.key,
@@ -24,28 +24,67 @@ class _NewsScreenState extends State<NewsScreen> {
     'منتخبات',
   ];
 
-  DateTime _parseDateSafe(dynamic rawDate) {
-    if (rawDate is DateTime) return rawDate;
-    final str = (rawDate ?? '').toString().trim();
-    if (str.isEmpty) return DateTime.fromMillisecondsSinceEpoch(0);
-    return DateTime.tryParse(str) ?? DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _tryParseNewsDate(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final direct = DateTime.tryParse(trimmed);
+    if (direct != null) return direct;
+
+    final normalized = trimmed.replaceAll('/', '-');
+    final parts = normalized.split('-');
+    if (parts.length == 3) {
+      final a = int.tryParse(parts[0]);
+      final b = int.tryParse(parts[1]);
+      final c = int.tryParse(parts[2]);
+      if (a != null && b != null && c != null) {
+        if (parts[0].length == 4) {
+          return DateTime.tryParse(
+            '${a.toString().padLeft(4, '0')}-${b.toString().padLeft(2, '0')}-${c.toString().padLeft(2, '0')}',
+          );
+        }
+        if (parts[2].length == 4) {
+          return DateTime.tryParse(
+            '${c.toString().padLeft(4, '0')}-${b.toString().padLeft(2, '0')}-${a.toString().padLeft(2, '0')}',
+          );
+        }
+      }
+    }
+    return null;
   }
 
-  List<NewsArticle> _prepareLatestFirst(List<NewsArticle> source) {
+  List<FootballNews> _prepareLatestFirst(List<FootballNews> source) {
     final filtered = selectedCategory == 0
-        ? List<NewsArticle>.from(source)
+        ? List<FootballNews>.from(source)
         : source.where((item) {
-            final cat = (item.category ?? '').toString().trim();
-            return cat == categories[selectedCategory];
+            final selectedLabel = categories[selectedCategory];
+            final haystack =
+                '${item.title} ${item.description} ${item.source}';
+            return haystack.contains(selectedLabel);
           }).toList();
 
-    filtered.sort((a, b) {
-      final da = _parseDateSafe(a.publishedAt);
-      final db = _parseDateSafe(b.publishedAt);
-      return db.compareTo(da);
-    });
+    if (filtered.length <= 1) return filtered;
 
-    return filtered;
+    final indexed = filtered.asMap().entries.toList();
+    final hasValidDates =
+        indexed.any((e) => _tryParseNewsDate(e.value.publishedAt) != null);
+
+    if (hasValidDates) {
+      indexed.sort((a, b) {
+        final da = _tryParseNewsDate(a.value.publishedAt);
+        final db = _tryParseNewsDate(b.value.publishedAt);
+        if (da != null && db != null) {
+          final cmp = db.compareTo(da);
+          if (cmp != 0) return cmp;
+          return b.key.compareTo(a.key);
+        }
+        if (da != null) return -1;
+        if (db != null) return 1;
+        return b.key.compareTo(a.key);
+      });
+      return indexed.map((e) => e.value).toList();
+    }
+
+    return filtered.reversed.toList();
   }
 
   @override
@@ -53,9 +92,9 @@ class _NewsScreenState extends State<NewsScreen> {
     final theme = Theme.of(context);
     final primary = theme.colorScheme.primary;
     final orderedNews = _prepareLatestFirst(widget.articles);
-    final NewsArticle? leadArticle =
+    final FootballNews? leadArticle =
         orderedNews.isNotEmpty ? orderedNews.first : null;
-    final List<NewsArticle> latestList =
+    final List<FootballNews> latestList =
         orderedNews.length > 1 ? orderedNews.sublist(1) : const [];
 
     return Directionality(
@@ -151,134 +190,7 @@ class _NewsScreenState extends State<NewsScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  if (leadArticle != null)
-                    Container(
-                      decoration: BoxDecoration(
-                        color: theme.cardColor,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: theme.dividerColor.withOpacity(0.2),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            height: 155,
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              color: primary.withOpacity(0.10),
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(18),
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: (leadArticle.imageUrl ?? '').trim().isNotEmpty
-                                ? Image.network(
-                                    leadArticle.imageUrl!.trim(),
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => Icon(
-                                      Icons.sports_soccer_rounded,
-                                      size: 65,
-                                      color: primary,
-                                    ),
-                                  )
-                                : Icon(
-                                    Icons.sports_soccer_rounded,
-                                    size: 65,
-                                    color: primary,
-                                  ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(15),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _NewsLabel(
-                                  text: (leadArticle.category ?? '').trim().isNotEmpty
-                                      ? leadArticle.category!.trim()
-                                      : 'أخبار كرة القدم',
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  leadArticle.title ?? 'تابع آخر أخبار كرة القدم',
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 7),
-                                Text(
-                                  leadArticle.summary ??
-                                      'ستظهر هنا أهم الأخبار والتقارير والتحليلات فور ربط مصدر الأخبار.',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    height: 1.7,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    Container(
-                      decoration: BoxDecoration(
-                        color: theme.cardColor,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: theme.dividerColor.withOpacity(0.2),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            height: 155,
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              color: primary.withOpacity(0.10),
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(18),
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.sports_soccer_rounded,
-                              size: 65,
-                              color: primary,
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(15),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const _NewsLabel(text: 'أخبار كرة القدم'),
-                                const SizedBox(height: 10),
-                                const Text(
-                                  'تابع آخر أخبار كرة القدم',
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 7),
-                                Text(
-                                  'ستظهر هنا أهم الأخبار والتقارير والتحليلات فور ربط مصدر الأخبار.',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    height: 1.7,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  _buildLeadCard(context, leadArticle, primary),
                   const SizedBox(height: 25),
                   const Text(
                     'أحدث الأخبار',
@@ -342,25 +254,35 @@ class _NewsScreenState extends State<NewsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _NewsLabel(
-                              text: (item.category ?? '').trim().isNotEmpty
-                                  ? item.category!.trim()
+                              text: item.source.isNotEmpty
+                                  ? item.source
                                   : 'أخبار كرة القدم',
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              item.title ?? '',
+                              item.title,
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            if ((item.summary ?? '').trim().isNotEmpty) ...[
+                            if (item.description.isNotEmpty) ...[
                               const SizedBox(height: 6),
                               Text(
-                                item.summary!.trim(),
+                                item.description,
                                 style: TextStyle(
                                   fontSize: 12,
                                   height: 1.6,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                            if (item.publishedAt.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                item.publishedAt,
+                                style: TextStyle(
+                                  fontSize: 11,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -374,6 +296,90 @@ class _NewsScreenState extends State<NewsScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildLeadCard(
+    BuildContext context,
+    FootballNews? article,
+    Color primary,
+  ) {
+    final theme = Theme.of(context);
+    final hasImage = article != null && article.imageUrl.trim().isNotEmpty;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: theme.dividerColor.withOpacity(0.2),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 155,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: primary.withOpacity(0.10),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(18),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: hasImage
+                ? Image.network(
+                    article.imageUrl.trim(),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Icon(
+                      Icons.sports_soccer_rounded,
+                      size: 65,
+                      color: primary,
+                    ),
+                  )
+                : Icon(
+                    Icons.sports_soccer_rounded,
+                    size: 65,
+                    color: primary,
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _NewsLabel(
+                  text: (article != null && article.source.isNotEmpty)
+                      ? article.source
+                      : 'أخبار كرة القدم',
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  (article != null && article.title.isNotEmpty)
+                      ? article.title
+                      : 'تابع آخر أخبار كرة القدم',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  (article != null && article.description.isNotEmpty)
+                      ? article.description
+                      : 'ستظهر هنا أهم الأخبار والتقارير والتحليلات فور ربط مصدر الأخبار.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.7,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
