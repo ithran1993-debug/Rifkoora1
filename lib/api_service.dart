@@ -5,27 +5,45 @@ import 'app_config.dart';
 class ApiService {
   static List _cachedAllMatches = [];
 
+  static Map<String, dynamic>? _asMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return null;
+  }
+
   static DateTime? parseMatchStart(dynamic m) {
-    final ts = m['timestamp']?.toString() ?? '';
+    final map = _asMap(m);
+    if (map == null) return null;
+
+    final ts = map['timestamp']?.toString().trim() ?? '';
     if (ts.isNotEmpty) {
-      final hasZone = ts.endsWith('Z') || ts.contains('+');
+      final hasZone =
+          ts.endsWith('Z') || ts.contains('+') || RegExp(r'-\d{2}:?\d{2}$').hasMatch(ts);
       final p = DateTime.tryParse(hasZone ? ts : '${ts}Z');
       if (p != null) return p.toUtc();
     }
-    final d = m['date']?.toString() ?? '';
-    final t = m['time']?.toString() ?? '';
+
+    final d = map['date']?.toString().trim() ?? '';
+    final t = map['time']?.toString().trim() ?? '';
     if (d.isNotEmpty && t.contains(':')) {
-      final localParsed = DateTime.tryParse('$d $t:00');
+      final normalizedTime = t.length == 5 ? '$t:00' : t;
+      final localParsed = DateTime.tryParse('$d $normalizedTime');
       if (localParsed != null) return localParsed.toUtc();
     }
+
     return null;
   }
 
   static bool isMatchLive(dynamic m) {
-    final st = (m['status'] ?? '').toString().toUpperCase();
-    if (['LIVE', '1H', '2H', 'HT', 'ET', 'PEN'].contains(st)) return true;
+    final map = _asMap(m);
+    if (map == null) return false;
+
+    final st = (map['status'] ?? '').toString().toUpperCase();
+    if (const ['LIVE', '1H', '2H', 'HT', 'ET', 'PEN'].contains(st)) {
+      return true;
+    }
     if (st == 'NS') {
-      final start = parseMatchStart(m);
+      final start = parseMatchStart(map);
       if (start != null) {
         final diff = DateTime.now().toUtc().difference(start);
         if (diff.inSeconds >= 0 && diff.inMinutes <= 125) {
@@ -37,10 +55,15 @@ class ApiService {
   }
 
   static String computeLiveMinute(dynamic m) {
-    final rawMin = (m['minute'] ?? '').toString().trim();
+    final map = _asMap(m);
+    if (map == null) return '';
+
+    final rawMin = (map['minute'] ?? '').toString().trim();
     if (rawMin.isNotEmpty) return rawMin;
-    final start = parseMatchStart(m);
+
+    final start = parseMatchStart(map);
     if (start == null) return '';
+
     final diffMin = DateTime.now().toUtc().difference(start).inMinutes;
     if (diffMin < 0) return '';
     if (diffMin <= 45) return "${diffMin < 1 ? 1 : diffMin}'";
@@ -60,27 +83,40 @@ class ApiService {
   }
 
   static String getLocalMatchDate(dynamic match, String fallbackDate) {
-    final parsed = parseMatchStart(match);
+    final map = _asMap(match);
+    if (map == null) return fallbackDate;
+
+    final parsed = parseMatchStart(map);
     if (parsed != null) return toLocalIsoDate(parsed);
-    final rawDate = match['date']?.toString() ?? fallbackDate;
+
+    final rawDate = map['date']?.toString().trim() ?? '';
+    if (rawDate.isEmpty) return fallbackDate;
     return rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate;
   }
 
   static String getLocalMatchTime(dynamic match) {
-    final parsed = parseMatchStart(match)?.toLocal();
+    final map = _asMap(match);
+    if (map == null) return '20:00';
+
+    final parsed = parseMatchStart(map)?.toLocal();
     if (parsed != null) {
       final h = parsed.hour.toString().padLeft(2, '0');
       final m = parsed.minute.toString().padLeft(2, '0');
       return '$h:$m';
     }
-    return match['time']?.toString() ?? '20:00';
+
+    final rawTime = map['time']?.toString().trim() ?? '';
+    return rawTime.isNotEmpty ? rawTime : '20:00';
   }
 
   static String resolveNewsImage(dynamic item) {
-    String raw = (item['image'] ??
-            item['img'] ??
-            item['imageUrl'] ??
-            item['photo'] ??
+    final map = _asMap(item);
+    if (map == null) return '';
+
+    final raw = (map['image'] ??
+            map['img'] ??
+            map['imageUrl'] ??
+            map['photo'] ??
             '')
         .toString()
         .trim();
@@ -92,20 +128,31 @@ class ApiService {
   }
 
   static Future fetchAppData() async {
-    final uri = Uri.parse(
-        '${AppConfig.dataUrl}?t=${DateTime.now().millisecondsSinceEpoch}');
-    final response = await http.get(uri).timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200) {
-      throw Exception('HTTP ${response.statusCode}');
+    try {
+      final uri = Uri.parse(
+        '${AppConfig.dataUrl}?t=${DateTime.now().millisecondsSinceEpoch}',
+      );
+      final response = await http.get(uri).timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) {
+        throw Exception('HTTP ${response.statusCode}');
+      }
+
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
+      final dataMap = _asMap(decoded);
+      if (dataMap == null) {
+        throw Exception('Invalid app data format');
+      }
+
+      if (dataMap['matches'] is List) {
+        _cachedAllMatches = dataMap['matches'] as List;
+      }
+      return dataMap;
+    } catch (_) {
+      rethrow;
     }
-    final data = Map.from(jsonDecode(utf8.decode(response.bodyBytes)) as Map);
-    if (data['matches'] is List) {
-      _cachedAllMatches = data['matches'] as List;
-    }
-    return data;
   }
 
-  static Future pollLiveMatchesFrom365(
+  static Future<bool> pollLiveMatchesFrom365(
       List matches, String todayIso) async {
     _cachedAllMatches = matches;
     final hasToday = matches.any(
@@ -115,20 +162,29 @@ class ApiService {
 
     try {
       final parts = todayIso.split('-');
+      if (parts.length != 3) return false;
       final dateParam = '${parts[2]}/${parts[1]}/${parts[0]}';
       final uri =
           Uri.parse('${AppConfig.proxyBaseUrl}/365/today?date=$dateParam');
       final res = await http.get(uri).timeout(const Duration(seconds: 12));
 
       if (res.statusCode != 200) return false;
-      final json = jsonDecode(utf8.decode(res.bodyBytes));
-      final games = json['games'] is List ? json['games'] as List : [];
+      final decoded =
+          jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
+      final jsonMap = _asMap(decoded);
+      final games =
+          (jsonMap != null && jsonMap['games'] is List)
+              ? jsonMap['games'] as List
+              : const [];
       if (games.isEmpty) return false;
 
-      final Map gameMap = {
-        for (final g in games)
-          if (g is Map && g['id'] != null) g['id'].toString(): g
-      };
+      final Map<String, Map<String, dynamic>> gameMap = {};
+      for (final g in games) {
+        final gMap = _asMap(g);
+        if (gMap != null && gMap['id'] != null) {
+          gameMap[gMap['id'].toString()] = gMap;
+        }
+      }
 
       bool changed = false;
       for (final m in matches) {
@@ -141,8 +197,8 @@ class ApiService {
             ? 'LIVE'
             : (statusGroup == 4 ? 'FT' : 'NS');
         if (newStatus != 'NS') {
-          final homeComp = g['homeCompetitor'] ?? {};
-          final awayComp = g['awayCompetitor'] ?? {};
+          final homeComp = _asMap(g['homeCompetitor']) ?? {};
+          final awayComp = _asMap(g['awayCompetitor']) ?? {};
           final newHome = (homeComp['score'] as num?)?.toInt() ?? 0;
           final newAway = (awayComp['score'] as num?)?.toInt() ?? 0;
           final newMin = newStatus == 'LIVE'
@@ -172,22 +228,24 @@ class ApiService {
     if (rawStats is! List) return [];
     final List out = [];
     for (final s in rawStats) {
-      if (s is! Map) continue;
-      if (s['statistics'] is List) {
-        for (final sub in (s['statistics'] as List)) {
-          if (sub is Map) {
+      final sMap = _asMap(s);
+      if (sMap == null) continue;
+      if (sMap['statistics'] is List) {
+        for (final sub in (sMap['statistics'] as List)) {
+          final subMap = _asMap(sub);
+          if (subMap != null) {
             out.add({
-              'title': sub['name'] ?? sub['title'] ?? '',
-              'home': sub['homeValue'] ?? sub['home'] ?? '0',
-              'away': sub['awayValue'] ?? sub['away'] ?? '0',
+              'title': subMap['name'] ?? subMap['title'] ?? '',
+              'home': subMap['homeValue'] ?? subMap['home'] ?? '0',
+              'away': subMap['awayValue'] ?? subMap['away'] ?? '0',
             });
           }
         }
       } else {
         out.add({
-          'title': s['name'] ?? s['title'] ?? '',
-          'home': s['homeValue'] ?? s['home'] ?? '0',
-          'away': s['awayValue'] ?? s['away'] ?? '0',
+          'title': sMap['name'] ?? sMap['title'] ?? '',
+          'home': sMap['homeValue'] ?? sMap['home'] ?? '0',
+          'away': sMap['awayValue'] ?? sMap['away'] ?? '0',
         });
       }
     }
@@ -195,53 +253,64 @@ class ApiService {
   }
 
   static List _extractH2hList(dynamic json, dynamic g, dynamic currentMatch) {
+    final jsonMap = _asMap(json);
+    final gMap = _asMap(g);
+    final currentMap = _asMap(currentMatch);
+
     List rawH2h = [];
-    if (json is Map && json['h2h'] is Map && json['h2h']['games'] is List) {
-      rawH2h = json['h2h']['games'] as List;
-    } else if (json is Map && json['games'] is List) {
-      rawH2h = json['games'] as List;
-    } else if (g is Map && g['h2hGames'] is List) {
-      rawH2h = g['h2hGames'] as List;
-    } else if (g is Map &&
-        g['headToHead'] is Map &&
-        g['headToHead']['games'] is List) {
-      rawH2h = g['headToHead']['games'] as List;
+    final jsonH2h = _asMap(jsonMap?['h2h']);
+    final gH2h = _asMap(gMap?['headToHead']);
+
+    if (jsonH2h != null && jsonH2h['games'] is List) {
+      rawH2h = jsonH2h['games'] as List;
+    } else if (jsonMap != null && jsonMap['games'] is List) {
+      rawH2h = jsonMap['games'] as List;
+    } else if (gMap != null && gMap['h2hGames'] is List) {
+      rawH2h = gMap['h2hGames'] as List;
+    } else if (gH2h != null && gH2h['games'] is List) {
+      rawH2h = gH2h['games'] as List;
     }
 
     if (rawH2h.isNotEmpty) {
-      return rawH2h.take(8).map((hg) {
-        final hc = hg['homeCompetitor'] ?? {};
-        final ac = hg['awayCompetitor'] ?? {};
-        return {
+      final List result = [];
+      for (final hg in rawH2h.take(8)) {
+        final hgMap = _asMap(hg);
+        if (hgMap == null) continue;
+        final hc = _asMap(hgMap['homeCompetitor']) ?? {};
+        final ac = _asMap(hgMap['awayCompetitor']) ?? {};
+        result.add({
           'home': hc['name'] ?? '',
           'away': ac['name'] ?? '',
           'scoreHome': hc['score'] ?? 0,
           'scoreAway': ac['score'] ?? 0,
-          'date': (hg['startTime'] ?? '').toString().split('T').first,
-        };
-      }).toList();
+          'date': (hgMap['startTime'] ?? '').toString().split('T').first,
+        });
+      }
+      return result;
     }
 
-    final hName = (currentMatch['home'] ?? '').toString().trim();
-    final aName = (currentMatch['away'] ?? '').toString().trim();
+    final hName = (currentMap?['home'] ?? '').toString().trim();
+    final aName = (currentMap?['away'] ?? '').toString().trim();
     if (hName.isNotEmpty && aName.isNotEmpty && _cachedAllMatches.isNotEmpty) {
       final past = _cachedAllMatches.where((item) {
-        if (item is! Map) return false;
-        if (item['id'] == currentMatch['id']) return false;
-        final st = (item['status'] ?? '').toString().toUpperCase();
+        final itemMap = _asMap(item);
+        if (itemMap == null) return false;
+        if (itemMap['id'] == currentMap?['id']) return false;
+        final st = (itemMap['status'] ?? '').toString().toUpperCase();
         if (st != 'FT') return false;
-        final ih = (item['home'] ?? '').toString().trim();
-        final ia = (item['away'] ?? '').toString().trim();
+        final ih = (itemMap['home'] ?? '').toString().trim();
+        final ia = (itemMap['away'] ?? '').toString().trim();
         return (ih == hName && ia == aName) || (ih == aName && ia == hName);
       }).toList();
 
       return past.take(6).map((pm) {
+        final pmMap = _asMap(pm) ?? {};
         return {
-          'home': pm['home'] ?? '',
-          'away': pm['away'] ?? '',
-          'scoreHome': pm['scoreHome'] ?? 0,
-          'scoreAway': pm['scoreAway'] ?? 0,
-          'date': pm['date'] ?? '',
+          'home': pmMap['home'] ?? '',
+          'away': pmMap['away'] ?? '',
+          'scoreHome': pmMap['scoreHome'] ?? 0,
+          'scoreAway': pmMap['scoreAway'] ?? 0,
+          'date': pmMap['date'] ?? '',
         };
       }).toList();
     }
@@ -250,23 +319,26 @@ class ApiService {
   }
 
   static Future fetchSingleMatchDetails(dynamic m) async {
-    final id = m['id']?.toString();
+    final mMap = _asMap(m);
+    if (mMap == null) return;
+
+    final id = mMap['id']?.toString();
     if (id == null || id.isEmpty) return;
 
-    final existingDetails = m['details'] is Map ? m['details'] as Map : {};
+    final existingDetails = _asMap(mMap['details']) ?? {};
     final hasManualEvents = existingDetails['events'] is List &&
         (existingDetails['events'] as List).isNotEmpty;
     final hasManualStats = existingDetails['stats'] is List &&
         (existingDetails['stats'] as List).isNotEmpty;
     final hasManualH2h = existingDetails['h2h'] is List &&
         (existingDetails['h2h'] as List).isNotEmpty;
-    final hasManualLineups = existingDetails['lineups'] is Map &&
-        ((existingDetails['lineups']['home']?['starters'] as List?)
-                ?.isNotEmpty ==
-            true);
+    final existingLineups = _asMap(existingDetails['lineups']);
+    final existingHomeLineup = _asMap(existingLineups?['home']);
+    final hasManualLineups = existingHomeLineup != null &&
+        (existingHomeLineup['starters'] as List?)?.isNotEmpty == true;
 
-    if ((hasManualEvents || hasManualStats || hasManualLineups) &&
-        (m['status'] ?? 'NS').toString().toUpperCase() != 'LIVE') {
+    if ((hasManualEvents || hasManualStats || hasManualLineups || hasManualH2h) &&
+        (mMap['status'] ?? 'NS').toString().toUpperCase() != 'LIVE') {
       return;
     }
 
@@ -275,49 +347,60 @@ class ApiService {
       final res = await http.get(uri).timeout(const Duration(seconds: 12));
 
       if (res.statusCode != 200) return;
-      final json = jsonDecode(utf8.decode(res.bodyBytes));
-      final g = (json is Map && json['game'] is Map) ? json['game'] : json;
-      if (g is! Map) return;
+      final decoded =
+          jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
+      final jsonMap = _asMap(decoded);
+      final g = (jsonMap != null && jsonMap['game'] is Map)
+          ? _asMap(jsonMap['game'])
+          : jsonMap;
+      if (g == null) return;
 
-      final homeComp = g['homeCompetitor'] is Map ? g['homeCompetitor'] : {};
-      final awayComp = g['awayCompetitor'] is Map ? g['awayCompetitor'] : {};
+      final homeComp = _asMap(g['homeCompetitor']) ?? {};
+      final awayComp = _asMap(g['awayCompetitor']) ?? {};
       final homeId = homeComp['id'];
       final statusGroup = g['statusGroup'];
 
       if (statusGroup == 3 || statusGroup == 4) {
-        m['status'] = statusGroup == 3 ? 'LIVE' : 'FT';
-        m['scoreHome'] =
-            (homeComp['score'] as num?)?.toInt() ?? m['scoreHome'] ?? 0;
-        m['scoreAway'] =
-            (awayComp['score'] as num?)?.toInt() ?? m['scoreAway'] ?? 0;
+        mMap['status'] = statusGroup == 3 ? 'LIVE' : 'FT';
+        mMap['scoreHome'] =
+            (homeComp['score'] as num?)?.toInt() ?? mMap['scoreHome'] ?? 0;
+        mMap['scoreAway'] =
+            (awayComp['score'] as num?)?.toInt() ?? mMap['scoreAway'] ?? 0;
         if (statusGroup == 3) {
-          m['minute'] = g['gameTimeDisplay']?.toString() ?? m['minute'];
+          mMap['minute'] = g['gameTimeDisplay']?.toString() ?? mMap['minute'];
         }
       }
 
-      final venue =
-          g['venue'] is Map ? (g['venue']['name']?.toString() ?? '') : '';
-      if (venue.isNotEmpty) m['stadium'] = venue;
+      final venueMap = _asMap(g['venue']);
+      final venue = venueMap?['name']?.toString() ?? '';
+      if (venue.isNotEmpty) mMap['stadium'] = venue;
 
-      final referee =
-          g['officials'] is List && (g['officials'] as List).isNotEmpty
-              ? ((g['officials'] as List).first['name']?.toString() ?? '')
-              : '';
+      String referee = '';
+      if (g['officials'] is List && (g['officials'] as List).isNotEmpty) {
+        final firstOfficial = _asMap((g['officials'] as List).first);
+        referee = firstOfficial?['name']?.toString() ?? '';
+      }
       final roundName = g['roundName']?.toString() ?? '';
 
       final membersList = g['members'] is List ? g['members'] as List : [];
-      final Map membersMap = {};
+      final Map<dynamic, Map<String, dynamic>> membersMap = {};
       for (final mem in membersList) {
-        if (mem is Map && mem['id'] != null) {
-          membersMap[mem['id']] = Map.from(mem);
+        final memMap = _asMap(mem);
+        if (memMap != null && memMap['id'] != null) {
+          membersMap[memMap['id']] = memMap;
         }
       }
 
       final rawEvents = g['events'] is List ? g['events'] as List : [];
       final Set scorersIds = {};
-      final mappedEvents = rawEvents.map((e) {
-        final typeName = (e['eventType']?['name'] ?? '').toString();
-        final typeId = (e['eventType']?['id'] as num?)?.toInt() ?? 0;
+      final List> mappedEvents = [];
+
+      for (final e in rawEvents) {
+        final eMap = _asMap(e);
+        if (eMap == null) continue;
+        final eventTypeMap = _asMap(eMap['eventType']);
+        final typeName = (eventTypeMap?['name'] ?? '').toString();
+        final typeId = (eventTypeMap?['id'] as num?)?.toInt() ?? 0;
         final isRed = typeId == 3 ||
             typeName.contains('حمراء') ||
             typeName.toLowerCase().contains('red');
@@ -328,26 +411,26 @@ class ApiService {
         final isSub = typeId == 1000 ||
             typeName.contains('تبديل') ||
             typeName.toLowerCase().contains('sub');
-        final pId = e['playerId'];
+        final pId = eMap['playerId'];
         final pName = membersMap[pId]?['name']?.toString() ??
-            (e['playerName']?.toString() ?? '');
+            (eMap['playerName']?.toString() ?? '');
         if (!isCard && !isSub && pId != null) {
           scorersIds.add(pId);
         }
-        return {
-          'time': e['gameTimeDisplay'] ?? "${e['gameTime'] ?? ''}'",
+        mappedEvents.add({
+          'time': eMap['gameTimeDisplay'] ?? "${eMap['gameTime'] ?? ''}'",
           'type': isSub
               ? 'sub'
               : (isCard ? (isRed ? 'red_card' : 'yellow_card') : 'goal'),
           'player': pName,
           'playerId': pId,
-          'isHome': e['competitorId'] == homeId,
-        };
-      }).toList();
+          'isHome': eMap['competitorId'] == homeId,
+        });
+      }
 
-      List mappedStats = _extractStatsList(
-          g['statistics'] ?? (json is Map ? json['statistics'] : null));
-      List mappedH2h = _extractH2hList(json, g, m);
+      List mappedStats =
+          _extractStatsList(g['statistics'] ?? jsonMap?['statistics']);
+      List mappedH2h = _extractH2hList(jsonMap, g, mMap);
 
       if (mappedStats.isEmpty) {
         try {
@@ -356,11 +439,17 @@ class ApiService {
           final sRes =
               await http.get(statsUri).timeout(const Duration(seconds: 8));
           if (sRes.statusCode == 200) {
-            final sJson = jsonDecode(utf8.decode(sRes.bodyBytes));
-            mappedStats = _extractStatsList(sJson['statistics'] ??
-                (sJson['games'] is List && (sJson['games'] as List).isNotEmpty
-                    ? (sJson['games'] as List).first['statistics']
-                    : null));
+            final sDecoded =
+                jsonDecode(utf8.decode(sRes.bodyBytes, allowMalformed: true));
+            final sMap = _asMap(sDecoded);
+            dynamic rawS = sMap?['statistics'];
+            if (rawS == null &&
+                sMap?['games'] is List &&
+                (sMap!['games'] as List).isNotEmpty) {
+              final firstGame = _asMap((sMap['games'] as List).first);
+              rawS = firstGame?['statistics'];
+            }
+            mappedStats = _extractStatsList(rawS);
           }
         } catch (_) {}
       }
@@ -371,29 +460,29 @@ class ApiService {
           final hRes =
               await http.get(h2hUri).timeout(const Duration(seconds: 8));
           if (hRes.statusCode == 200) {
-            final hJson = jsonDecode(utf8.decode(hRes.bodyBytes));
-            mappedH2h = _extractH2hList(hJson, null, m);
+            final hDecoded =
+                jsonDecode(utf8.decode(hRes.bodyBytes, allowMalformed: true));
+            mappedH2h = _extractH2hList(_asMap(hDecoded), null, mMap);
           }
         } catch (_) {}
       }
 
-      Map parseLineupData(dynamic comp) {
-        final lineupObj =
-            comp is Map && comp['lineups'] is Map ? comp['lineups'] as Map : {};
+      Map<String, dynamic> parseLineupData(Map<String, dynamic> comp) {
+        final lineupObj = _asMap(comp['lineups']) ?? {};
         final formation = lineupObj['formation']?.toString() ?? '';
         final members =
             lineupObj['members'] is List ? lineupObj['members'] as List : [];
 
-        final List starters = [];
-        final List bench = [];
-        Map? coach;
+        final List> starters = [];
+        final List> bench = [];
+        Map<String, dynamic>? coach;
 
-        final rawCoach = lineupObj['coach'] ??
-            (comp is Map ? comp['coach'] : null) ??
-            (lineupObj['manager']);
-        if (rawCoach is Map) {
+        final rawCoach = _asMap(lineupObj['coach']) ??
+            _asMap(comp['coach']) ??
+            _asMap(lineupObj['manager']);
+        if (rawCoach != null) {
           final cid = rawCoach['id'];
-          final cInfo = membersMap[cid] ?? {};
+          final cInfo = membersMap[cid] ?? const <String, dynamic>{};
           final cName = (rawCoach['name'] ?? cInfo['name'] ?? '').toString();
           final cAthleteId =
               rawCoach['athleteId'] ?? cInfo['athleteId'] ?? cid;
@@ -417,42 +506,47 @@ class ApiService {
         }
 
         for (final p in members) {
-          if (p is! Map) continue;
-          final pid = p['id'];
-          final info = membersMap[pid] ?? {};
+          final pMap = _asMap(p);
+          if (pMap == null) continue;
+          final pid = pMap['id'];
+          final info = membersMap[pid] ?? const <String, dynamic>{};
           final pName =
-              info['name']?.toString() ?? (p['name']?.toString() ?? '');
-          final jersey = p['jerseyNumber']?.toString() ??
+              info['name']?.toString() ?? (pMap['name']?.toString() ?? '');
+          final jersey = pMap['jerseyNumber']?.toString() ??
               (info['jerseyNumber']?.toString() ?? '');
           final rating =
-              p['ranking']?.toString() ?? p['rating']?.toString() ?? '';
+              pMap['ranking']?.toString() ?? pMap['rating']?.toString() ?? '';
 
           int pos = 0;
-          if (p['position'] is Map) {
-            pos = (p['position']['id'] as num?)?.toInt() ?? 0;
-          } else if (p['position'] is num) {
-            pos = (p['position'] as num).toInt();
-          } else if (info['position'] is Map) {
-            pos = (info['position']['id'] as num?)?.toInt() ?? 0;
-          } else if (info['position'] is num) {
-            pos = (info['position'] as num).toInt();
+          final pPos = pMap['position'];
+          final iPos = info['position'];
+          if (pPos is Map) {
+            pos = (_asMap(pPos)?['id'] as num?)?.toInt() ?? 0;
+          } else if (pPos is num) {
+            pos = pPos.toInt();
+          } else if (iPos is Map) {
+            pos = (_asMap(iPos)?['id'] as num?)?.toInt() ?? 0;
+          } else if (iPos is num) {
+            pos = iPos.toInt();
           }
 
-          final pitchPos =
-              p['pitchPosition'] is Map ? p['pitchPosition'] : null;
+          final pitchPos = _asMap(pMap['pitchPosition']);
 
-          final athleteId = info['athleteId'] ?? p['athleteId'] ?? pid;
-          final directImg =
-              (info['image'] ?? p['image'] ?? info['photo'] ?? p['photo'] ?? '')
-                  .toString()
-                  .trim();
+          final athleteId = info['athleteId'] ?? pMap['athleteId'] ?? pid;
+          final directImg = (info['image'] ??
+                  pMap['image'] ??
+                  info['photo'] ??
+                  pMap['photo'] ??
+                  '')
+              .toString()
+              .trim();
           final photoUrl = directImg.isNotEmpty
               ? directImg
               : (athleteId != null
                   ? 'https://imagecache.365scores.com/image/upload/f_png,w_120,h_120,c_limit,q_auto:eco,dpr_2,d_Athletes:default.png,r_max,c_thumb,g_face,z_0.65/Athletes/$athleteId'
                   : '');
 
-          final Map item = {
+          final Map<String, dynamic> item = {
             'id': pid,
             'number': jersey,
             'name': pName,
@@ -464,7 +558,7 @@ class ApiService {
             'hasGoal': scorersIds.contains(pid),
           };
 
-          final status = (p['status'] as num?)?.toInt() ?? 0;
+          final status = (pMap['status'] as num?)?.toInt() ?? 0;
           if (status == 1) {
             starters.add(item);
           } else if (status == 2) {
@@ -494,7 +588,7 @@ class ApiService {
       final parsedHomeLineup = parseLineupData(homeComp);
       final parsedAwayLineup = parseLineupData(awayComp);
 
-      m['details'] = {
+      mMap['details'] = {
         'stadium': venue.isNotEmpty ? venue : (existingDetails['stadium'] ?? ''),
         'referee':
             referee.isNotEmpty ? referee : (existingDetails['referee'] ?? ''),
