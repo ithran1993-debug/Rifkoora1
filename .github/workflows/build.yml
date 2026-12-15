@@ -131,7 +131,7 @@ jobs:
 
               manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. قواعد ProGuard/R8 محسّنة لتحسين رمز DEX وحماية المكونات الضرورية
+          # 2. قواعد ProGuard/R8 متوازنة لحماية Flutter وAdMob دون كسر التشغيل
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_path.parent.mkdir(parents=True, exist_ok=True)
           proguard_rules = textwrap.dedent('''\
@@ -142,11 +142,14 @@ jobs:
 
               -keep class com.rifkoora.app.** { *; }
               -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
-              -keep class io.flutter.embedding.engine.FlutterEngine { *; }
-              -keep class io.flutter.embedding.android.FlutterActivity { *; }
+              -keep class io.flutter.plugins.** { *; }
+              -keep class io.flutter.embedding.** { *; }
+              -keep class io.flutter.app.** { *; }
+              -dontwarn io.flutter.embedding.**
 
               -keep class com.google.android.gms.ads.** { *; }
               -keep class com.google.android.gms.** { *; }
+              -dontwarn com.google.android.gms.ads.**
 
               -keep class **.models.** { <init>(); *; }
               -keepclassmembers class * {
