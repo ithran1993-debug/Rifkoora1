@@ -56,7 +56,7 @@ jobs:
           keytool -list -keystore android/app/upload-keystore.jks -alias upload -storepass RifKoora2026!
           echo "Fixed keystore decoded and verified successfully."
 
-      - name: Configure App Name, Permissions, AdMob & Release Signing
+      - name: Configure App Name, Permissions, AdMob, Edge-to-Edge & Release Signing
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -131,7 +131,7 @@ jobs:
 
               manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. قواعد ProGuard محسّنة لحماية مكونات التوافق والإعلانات
+          # 2. قواعد ProGuard/R8 محسّنة لتحسين رمز DEX وحماية المكونات الضرورية
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_path.parent.mkdir(parents=True, exist_ok=True)
           proguard_rules = textwrap.dedent('''\
@@ -142,25 +142,13 @@ jobs:
 
               -keep class com.rifkoora.app.** { *; }
               -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
-              -keep class io.flutter.plugins.** { *; }
-
-              -keep class io.flutter.app.** { *; }
-              -keep class io.flutter.plugin.** { *; }
-              -keep class io.flutter.util.** { *; }
-              -keep class io.flutter.view.** { *; }
-              -keep class io.flutter.** { *; }
-              -keep class io.flutter.embedding.** { *; }
-              -dontwarn io.flutter.embedding.**
-
-              -keep class androidx.** { *; }
-              -dontwarn androidx.**
+              -keep class io.flutter.embedding.engine.FlutterEngine { *; }
+              -keep class io.flutter.embedding.android.FlutterActivity { *; }
 
               -keep class com.google.android.gms.ads.** { *; }
-              -dontwarn com.google.android.gms.ads.**
               -keep class com.google.android.gms.** { *; }
-              -dontwarn com.google.android.gms.**
 
-              -keep class **.models.** { *; }
+              -keep class **.models.** { <init>(); *; }
               -keepclassmembers class * {
                   @com.google.gson.annotations.SerializedName <fields>;
               }
@@ -168,7 +156,28 @@ jobs:
           proguard_path.write_text(proguard_rules, encoding="utf-8")
           print("proguard-rules.pro created successfully")
 
-          # 3. إنشاء ملف key.properties
+          # 3. تفعيل enableEdgeToEdge في MainActivity.kt
+          main_activity_path = Path("android/app/src/main/kotlin/com/rifkoora/app/MainActivity.kt")
+          main_activity_path.parent.mkdir(parents=True, exist_ok=True)
+          main_activity_code = textwrap.dedent('''\
+              package com.rifkoora.app
+
+              import android.os.Bundle
+              import androidx.activity.ComponentActivity
+              import androidx.activity.enableEdgeToEdge
+              import io.flutter.embedding.android.FlutterActivity
+
+              class MainActivity : FlutterActivity() {
+                  override fun onCreate(savedInstanceState: Bundle?) {
+                      (this as? ComponentActivity)?.enableEdgeToEdge()
+                      super.onCreate(savedInstanceState)
+                  }
+              }
+          ''')
+          main_activity_path.write_text(main_activity_code, encoding="utf-8")
+          print("MainActivity.kt updated with enableEdgeToEdge()")
+
+          # 4. إنشاء ملف key.properties
           Path("android/key.properties").write_text(
               "storePassword=RifKoora2026!\n"
               "keyPassword=RifKoora2026!\n"
@@ -177,7 +186,7 @@ jobs:
               encoding="utf-8",
           )
 
-          # 4. إعداد build.gradle مع ضمان تعريف signingConfigs قبل release
+          # 5. إعداد build.gradle / build.gradle.kts مع التوقيع وR8 وactivity-ktx
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
@@ -239,6 +248,13 @@ jobs:
               else:
                   content = content.replace("buildTypes {", "buildTypes {\n        " + release_block_kts, 1)
 
+              if "androidx.activity:activity-ktx" not in content and re.search(r'\bdependencies\s*\{', content):
+                  content = content.replace(
+                      "dependencies {",
+                      'dependencies {\n    implementation("androidx.activity:activity-ktx:1.9.3")',
+                      1,
+                  )
+
               gradle_kts.write_text(content, encoding="utf-8")
 
           elif gradle_groovy.exists():
@@ -292,6 +308,13 @@ jobs:
                   content = replace_brace_block(content, "release", release_block_groovy)
               else:
                   content = content.replace("buildTypes {", "buildTypes {\n        " + release_block_groovy, 1)
+
+              if "androidx.activity:activity-ktx" not in content and re.search(r'\bdependencies\s*\{', content):
+                  content = content.replace(
+                      "dependencies {",
+                      "dependencies {\n    implementation 'androidx.activity:activity-ktx:1.9.3'",
+                      1,
+                  )
 
               gradle_groovy.write_text(content, encoding="utf-8")
 
