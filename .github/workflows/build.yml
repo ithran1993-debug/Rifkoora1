@@ -171,25 +171,26 @@ jobs:
           proguard_path.write_text(proguard_rules, encoding="utf-8")
           print("proguard-rules.pro created successfully")
 
-          # 3. تفعيل enableEdgeToEdge في MainActivity.kt (نسخة نظيفة)
+          # 3. تفعيل Edge-to-Edge في MainActivity.kt بطريقة متوافقة مع FlutterActivity
           main_activity_path = Path("android/app/src/main/kotlin/com/rifkoora/app/MainActivity.kt")
           main_activity_path.parent.mkdir(parents=True, exist_ok=True)
           main_activity_code = textwrap.dedent('''\
               package com.rifkoora.app
 
               import android.os.Bundle
+              import androidx.activity.ComponentActivity
               import androidx.activity.enableEdgeToEdge
               import io.flutter.embedding.android.FlutterActivity
 
               class MainActivity : FlutterActivity() {
                   override fun onCreate(savedInstanceState: Bundle?) {
-                      enableEdgeToEdge()
+                      (this as? ComponentActivity)?.enableEdgeToEdge()
                       super.onCreate(savedInstanceState)
                   }
               }
           ''')
           main_activity_path.write_text(main_activity_code, encoding="utf-8")
-          print("MainActivity.kt updated with enableEdgeToEdge()")
+          print("MainActivity.kt updated safely for FlutterActivity")
 
           # 4. إنشاء ملف key.properties
           Path("android/key.properties").write_text(
@@ -249,7 +250,7 @@ jobs:
                   release {
                       signingConfig = signingConfigs.getByName("release")
                       isMinifyEnabled = true
-                      isShrinkResources = true
+                      isShrinkResources = false
                       proguardFiles(
                           getDefaultProguardFile("proguard-android-optimize.txt"),
                           "proguard-rules.pro"
@@ -313,7 +314,7 @@ jobs:
                   release {
                       signingConfig signingConfigs.release
                       minifyEnabled true
-                      shrinkResources true
+                      shrinkResources false
                       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
                   }
               ''').strip()
