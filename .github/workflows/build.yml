@@ -29,10 +29,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.pub-cache
-          key: ${{ runner.os }}-gradle-pub-${{ hashFiles('**/gradle-wrapper.properties', '**/build.gradle*', '**/settings.gradle*', '**/pubspec.lock') }}
+            \~/.gradle/caches
+            \~/.gradle/wrapper
+            \~/.pub-cache
+          key: \( {{ runner.os }}-gradle-pub- \){{ hashFiles('**/gradle-wrapper.properties', '**/build.gradle*', '**/settings.gradle*', '**/pubspec.lock') }}
           restore-keys: |
             ${{ runner.os }}-gradle-pub-
 
@@ -121,7 +121,7 @@ jobs:
               manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
 
               # AdMob App ID (اختبار حالياً - غيّره لاحقاً بالمعرّف الحقيقي)
-              admob_app_id = "ca-app-pub-3940256099942544~3347511713"
+              admob_app_id = "ca-app-pub-3940256099942544\~3347511713"
               admob_meta = f'''        <meta-data
               android:name="com.google.android.gms.ads.APPLICATION_ID"
               android:value="{admob_app_id}"/>'''
@@ -130,7 +130,7 @@ jobs:
 
               manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. قواعد ProGuard محسّنة (أكثر توازناً لرفع نسب الـ Obfuscation)
+          # 2. قواعد ProGuard محسّنة
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_path.parent.mkdir(parents=True, exist_ok=True)
           proguard_rules = textwrap.dedent('''\
@@ -171,19 +171,20 @@ jobs:
           proguard_path.write_text(proguard_rules, encoding="utf-8")
           print("proguard-rules.pro created successfully")
 
-          # 3. تفعيل enableEdgeToEdge في MainActivity.kt (نسخة نظيفة)
+          # 3. تفعيل enableEdgeToEdge في MainActivity.kt (مع الـ cast الصحيح)
           main_activity_path = Path("android/app/src/main/kotlin/com/rifkoora/app/MainActivity.kt")
           main_activity_path.parent.mkdir(parents=True, exist_ok=True)
           main_activity_code = textwrap.dedent('''\
               package com.rifkoora.app
 
               import android.os.Bundle
+              import androidx.activity.ComponentActivity
               import androidx.activity.enableEdgeToEdge
               import io.flutter.embedding.android.FlutterActivity
 
               class MainActivity : FlutterActivity() {
                   override fun onCreate(savedInstanceState: Bundle?) {
-                      enableEdgeToEdge()
+                      (this as ComponentActivity).enableEdgeToEdge()
                       super.onCreate(savedInstanceState)
                   }
               }
