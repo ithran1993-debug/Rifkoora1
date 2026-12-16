@@ -29,10 +29,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.pub-cache
-          key: ${{ runner.os }}-gradle-pub-${{ hashFiles('**/gradle-wrapper.properties', '**/build.gradle*', '**/settings.gradle*', '**/pubspec.lock') }}
+            \~/.gradle/caches
+            \~/.gradle/wrapper
+            \~/.pub-cache
+          key: \( {{ runner.os }}-gradle-pub- \){{ hashFiles('**/gradle-wrapper.properties', '**/build.gradle*', '**/settings.gradle*', '**/pubspec.lock') }}
           restore-keys: |
             ${{ runner.os }}-gradle-pub-
 
@@ -90,7 +90,7 @@ jobs:
                   return text[:idx] + block + "\n\n    " + text[idx:]
               return text + "\n" + block
 
-          # 0. تثبيت إصدار Kotlin مستقر لتوافق أوسع مع أدوات البناء
+          # 0. تثبيت إصدار Kotlin مستقر
           for settings_file in [Path("android/settings.gradle.kts"), Path("android/settings.gradle")]:
               if settings_file.exists():
                   s_content = settings_file.read_text(encoding="utf-8")
@@ -120,9 +120,8 @@ jobs:
 
               manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
 
-              # ضع معرّف AdMob الحقيقي للتطبيق بصيغة ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
-              # أو استخدم معرّف الاختبار الرسمي التالي أثناء تجربة التشغيل:
-              admob_app_id = "ca-app-pub-3940256099942544~3347511713"
+              # AdMob App ID (اختبار حالياً - غيّره لاحقاً بالمعرّف الحقيقي)
+              admob_app_id = "ca-app-pub-3940256099942544\~3347511713"
               admob_meta = f'''        <meta-data
               android:name="com.google.android.gms.ads.APPLICATION_ID"
               android:value="{admob_app_id}"/>'''
@@ -131,51 +130,60 @@ jobs:
 
               manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. قواعد ProGuard/R8 آمنة لتشغيل Flutter والإضافات دون حذف فئات التشغيل
+          # 2. قواعد ProGuard محسّنة (أكثر توازناً لرفع نسب الـ Obfuscation)
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_path.parent.mkdir(parents=True, exist_ok=True)
           proguard_rules = textwrap.dedent('''\
-              -keepattributes *Annotation*,SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod
-              -keepclassmembers class * {
-                  @android.webkit.JavascriptInterface <methods>;
-              }
+              # --- Flutter الأساسي ---
+              -keep class io.flutter.app.** { *; }
+              -keep class io.flutter.plugin.**  { *; }
+              -keep class io.flutter.util.**  { *; }
+              -keep class io.flutter.view.**  { *; }
+              -keep class io.flutter.**  { *; }
+              -keep class io.flutter.plugins.**  { *; }
+              -dontwarn io.flutter.embedding.**
 
-              -keep class com.rifkoora.app.** { *; }
-              -keep class io.flutter.** { *; }
-              -keep class io.flutter.plugins.** { *; }
-              -dontwarn io.flutter.**
-
+              # --- AdMob / Google Mobile Ads ---
               -keep class com.google.android.gms.ads.** { *; }
               -keep class com.google.android.gms.** { *; }
               -dontwarn com.google.android.gms.**
 
+              # --- Kotlin ---
               -keep class kotlin.** { *; }
               -keep class kotlinx.** { *; }
               -dontwarn kotlin.**
               -dontwarn kotlinx.**
 
-              -keep class **.models.** { <init>(); *; }
+              # --- Gson / Serialization ---
               -keepclassmembers class * {
                   @com.google.gson.annotations.SerializedName <fields>;
+              }
+              -keep class **.models.** { <init>(); *; }
+
+              # --- Annotations ---
+              -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+
+              # --- JavascriptInterface ---
+              -keepclassmembers class * {
+                  @android.webkit.JavascriptInterface <methods>;
               }
           ''')
           proguard_path.write_text(proguard_rules, encoding="utf-8")
           print("proguard-rules.pro created successfully")
 
-          # 3. تفعيل enableEdgeToEdge في MainActivity.kt
+          # 3. تفعيل enableEdgeToEdge في MainActivity.kt (نسخة نظيفة)
           main_activity_path = Path("android/app/src/main/kotlin/com/rifkoora/app/MainActivity.kt")
           main_activity_path.parent.mkdir(parents=True, exist_ok=True)
           main_activity_code = textwrap.dedent('''\
               package com.rifkoora.app
 
               import android.os.Bundle
-              import androidx.activity.ComponentActivity
               import androidx.activity.enableEdgeToEdge
               import io.flutter.embedding.android.FlutterActivity
 
               class MainActivity : FlutterActivity() {
                   override fun onCreate(savedInstanceState: Bundle?) {
-                      (this as? ComponentActivity)?.enableEdgeToEdge()
+                      enableEdgeToEdge()
                       super.onCreate(savedInstanceState)
                   }
               }
@@ -192,7 +200,7 @@ jobs:
               encoding="utf-8",
           )
 
-          # 5. إعداد build.gradle / build.gradle.kts مع التوقيع وR8 وactivity-ktx
+          # 5. إعداد build.gradle / build.gradle.kts
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
@@ -241,7 +249,7 @@ jobs:
                   release {
                       signingConfig = signingConfigs.getByName("release")
                       isMinifyEnabled = true
-                      isShrinkResources = false
+                      isShrinkResources = true
                       proguardFiles(
                           getDefaultProguardFile("proguard-android-optimize.txt"),
                           "proguard-rules.pro"
@@ -305,7 +313,7 @@ jobs:
                   release {
                       signingConfig signingConfigs.release
                       minifyEnabled true
-                      shrinkResources false
+                      shrinkResources true
                       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
                   }
               ''').strip()
