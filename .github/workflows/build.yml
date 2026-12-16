@@ -29,10 +29,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            \~/.gradle/caches
-            \~/.gradle/wrapper
-            \~/.pub-cache
-          key: \( {{ runner.os }}-gradle-pub- \){{ hashFiles('**/gradle-wrapper.properties', '**/build.gradle*', '**/settings.gradle*', '**/pubspec.lock') }}
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+          key: ${{ runner.os }}-gradle-pub-${{ hashFiles('**/gradle-wrapper.properties', '**/build.gradle*', '**/settings.gradle*', '**/pubspec.lock') }}
           restore-keys: |
             ${{ runner.os }}-gradle-pub-
 
@@ -121,7 +121,7 @@ jobs:
               manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
 
               # AdMob App ID (اختبار حالياً - غيّره لاحقاً بالمعرّف الحقيقي)
-              admob_app_id = "ca-app-pub-3940256099942544\~3347511713"
+              admob_app_id = "ca-app-pub-3940256099942544~3347511713"
               admob_meta = f'''        <meta-data
               android:name="com.google.android.gms.ads.APPLICATION_ID"
               android:value="{admob_app_id}"/>'''
