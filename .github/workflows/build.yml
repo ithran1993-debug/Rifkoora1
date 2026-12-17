@@ -130,42 +130,27 @@ jobs:
 
               manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. قواعد ProGuard/R8 المحسّنة لتحسين رمز DEX وحماية المكونات الضرورية
+          # 2. قواعد R8 مضبوطة لرفع نسبة التحسين مع حماية الفئات الأساسية
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_path.parent.mkdir(parents=True, exist_ok=True)
           proguard_rules = textwrap.dedent('''\
-              # --- Flutter الأساسي ---
-              -keep class io.flutter.app.** { *; }
-              -keep class io.flutter.plugin.**  { *; }
-              -keep class io.flutter.util.**  { *; }
-              -keep class io.flutter.view.**  { *; }
-              -keep class io.flutter.**  { *; }
-              -keep class io.flutter.plugins.**  { *; }
-              -dontwarn io.flutter.embedding.**
-
-              # --- AdMob / Google Mobile Ads ---
-              -keep class com.google.android.gms.ads.** { *; }
-              -keep class com.google.android.gms.** { *; }
-              -dontwarn com.google.android.gms.**
-
-              # --- Kotlin ---
-              -keep class kotlin.** { *; }
-              -keep class kotlinx.** { *; }
-              -dontwarn kotlin.**
-              -dontwarn kotlinx.**
-
-              # --- Gson / Serialization ---
-              -keepclassmembers class * {
-                  @com.google.gson.annotations.SerializedName <fields>;
-              }
-              -keep class **.models.** { <init>(); *; }
-
-              # --- Annotations ---
-              -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
-
-              # --- JavascriptInterface ---
+              -keepattributes SourceFile,LineNumberTable
               -keepclassmembers class * {
                   @android.webkit.JavascriptInterface <methods>;
+              }
+
+              -keep class com.rifkoora.app.** { *; }
+              -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
+              -keep class io.flutter.embedding.android.FlutterActivity { *; }
+              -keep class io.flutter.embedding.engine.FlutterEngine { *; }
+              -dontwarn io.flutter.embedding.**
+
+              -keep class com.google.android.gms.ads.** { *; }
+              -dontwarn com.google.android.gms.ads.**
+
+              -keep class **.models.** { <init>(); *; }
+              -keepclassmembers class * {
+                  @com.google.gson.annotations.SerializedName <fields>;
               }
           ''')
           proguard_path.write_text(proguard_rules, encoding="utf-8")
