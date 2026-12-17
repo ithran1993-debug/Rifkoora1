@@ -29,10 +29,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.pub-cache
-          key: ${{ runner.os }}-gradle-pub-${{ hashFiles('**/gradle-wrapper.properties') }}-${{ hashFiles('**/pubspec.lock') }}
+            \~/.gradle/caches
+            \~/.gradle/wrapper
+            \~/.pub-cache
+          key: \( {{ runner.os }}-gradle-pub- \){{ hashFiles('**/gradle-wrapper.properties') }}-${{ hashFiles('**/pubspec.lock') }}
           restore-keys: |
             ${{ runner.os }}-gradle-pub-
 
@@ -47,21 +47,30 @@ jobs:
       - name: Decode Fixed Release Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "ERROR: KEYSTORE_BASE64 secret is missing!"
             exit 1
           fi
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "ERROR: KEYSTORE_PASSWORD secret is missing!"
+            exit 1
+          fi
           echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > android/app/upload-keystore.jks
-          keytool -list -keystore android/app/upload-keystore.jks -alias upload -storepass RifKoora2026!
+          keytool -list -keystore android/app/upload-keystore.jks -alias upload -storepass "$KEYSTORE_PASSWORD"
           echo "Fixed keystore decoded and verified successfully."
 
       - name: Configure App Name, Permissions, AdMob, Edge-to-Edge & Release Signing
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
           import textwrap
+          import os
 
           def replace_brace_block(text: str, block_name: str, replacement: str) -> str:
               pattern = re.compile(rf'\b{re.escape(block_name)}\s*\{{')
@@ -121,7 +130,7 @@ jobs:
               manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
 
               # AdMob App ID (اختبار حالياً - غيّره لاحقاً بالمعرّف الحقيقي)
-              admob_app_id = "ca-app-pub-3940256099942544~3347511713"
+              admob_app_id = "ca-app-pub-3940256099942544\~3347511713"
               admob_meta = f'''        <meta-data
               android:name="com.google.android.gms.ads.APPLICATION_ID"
               android:value="{admob_app_id}"/>'''
@@ -130,35 +139,53 @@ jobs:
 
               manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. قواعد R8 محسّنة لرفع نسبة التحسين مع حماية الفئات المستدعاة بالانعكاس
+          # 2. قواعد R8 محسّنة
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_path.parent.mkdir(parents=True, exist_ok=True)
           proguard_rules = textwrap.dedent('''\
-              -keepattributes SourceFile,LineNumberTable,Signature
-              -keepclassmembers class * {
-                  @android.webkit.JavascriptInterface <methods>;
-              }
+              # ===== General =====
+              -keepattributes SourceFile,LineNumberTable,Signature,*Annotation*
+              -keepattributes InnerClasses,EnclosingMethod
+              -dontwarn javax.annotation.**
+              -dontwarn kotlin.**
 
+              # ===== Flutter =====
+              -keep class io.flutter.app.** { *; }
+              -keep class io.flutter.plugin.** { *; }
+              -keep class io.flutter.util.** { *; }
+              -keep class io.flutter.view.** { *; }
+              -keep class io.flutter.** { *; }
+              -keep class io.flutter.plugins.** { *; }
               -keep class com.rifkoora.app.MainActivity { *; }
-              -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
-              -keep class io.flutter.embedding.android.FlutterActivity { *; }
-              -keep class io.flutter.embedding.engine.FlutterEngine { *; }
-              -keep class io.flutter.embedding.engine.plugins.FlutterPlugin { *; }
               -dontwarn io.flutter.embedding.**
 
-              -keep class com.google.android.gms.ads.MobileAds { *; }
-              -keep class com.google.android.gms.ads.initialization.** { *; }
+              # ===== AdMob / Google Mobile Ads =====
+              -keep class com.google.android.gms.ads.** { *; }
+              -keep class com.google.ads.** { *; }
               -dontwarn com.google.android.gms.**
+              -dontwarn com.google.ads.**
 
-              -keep class **.models.** { <init>(); *; }
-              -keepclassmembers class * {
-                  @com.google.gson.annotations.SerializedName <fields>;
+              # ===== Gson / Models =====
+              -keepclassmembers,allowobfuscation class * {
+                @com.google.gson.annotations.SerializedName <fields>;
+              }
+              -keep class **.models.** { *; }
+              -keepclassmembers class **.models.** { *; }
+
+              # ===== Kotlin =====
+              -keep class kotlin.Metadata { *; }
+              -dontwarn kotlin.**
+              -keepclassmembers class **$WhenMappings {
+                  <fields>;
+              }
+              -keepclassmembers class kotlin.Metadata {
+                  public <methods>;
               }
           ''')
           proguard_path.write_text(proguard_rules, encoding="utf-8")
           print("proguard-rules.pro created successfully")
 
-          # 3. تفعيل Edge-to-Edge في MainActivity.kt بطريقة متوافقة مع FlutterActivity
+          # 3. تفعيل Edge-to-Edge في MainActivity.kt
           main_activity_path = Path("android/app/src/main/kotlin/com/rifkoora/app/MainActivity.kt")
           main_activity_path.parent.mkdir(parents=True, exist_ok=True)
           main_activity_code = textwrap.dedent('''\
@@ -179,16 +206,22 @@ jobs:
           main_activity_path.write_text(main_activity_code, encoding="utf-8")
           print("MainActivity.kt updated safely for FlutterActivity")
 
-          # 4. إنشاء ملف key.properties
+          # 4. إنشاء ملف key.properties من Secrets
+          store_password = os.environ.get("KEYSTORE_PASSWORD", "")
+          key_password = os.environ.get("KEY_PASSWORD", store_password)
+
+          if not store_password:
+              raise SystemExit("ERROR: KEYSTORE_PASSWORD environment variable is missing!")
+
           Path("android/key.properties").write_text(
-              "storePassword=RifKoora2026!\n"
-              "keyPassword=RifKoora2026!\n"
+              f"storePassword={store_password}\n"
+              f"keyPassword={key_password}\n"
               "keyAlias=upload\n"
               "storeFile=upload-keystore.jks\n",
               encoding="utf-8",
           )
 
-          # 5. إعداد build.gradle / build.gradle.kts مع التوقيع وR8 وactivity-ktx
+          # 5. إعداد build.gradle / build.gradle.kts
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
