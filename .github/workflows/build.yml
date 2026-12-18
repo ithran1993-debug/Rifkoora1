@@ -129,7 +129,7 @@ jobs:
 
               manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
 
-              # AdMob App ID (اختبار حالياً - غيّره لاحقاً بالمعرّف الحقيقي)
+              # AdMob App ID (Test ID حالياً)
               admob_app_id = "ca-app-pub-3940256099942544~3347511713"
               admob_meta = f'''        <meta-data
               android:name="com.google.android.gms.ads.APPLICATION_ID"
@@ -137,73 +137,115 @@ jobs:
               if "com.google.android.gms.ads.APPLICATION_ID" not in manifest:
                   manifest = manifest.replace('</application>', admob_meta + '\n    </application>', 1)
 
+              # تأكد من وجود android:exported
+              if 'android:exported=' not in manifest:
+                  manifest = manifest.replace(
+                      '<activity',
+                      '<activity\n            android:exported="true"',
+                      1
+                  )
+
               manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. قواعد R8 محسّنة مع الحفاظ على تحسين DEX وحماية النشاط والإضافات
+          # 2. قواعد R8 محسّنة جداً لمنع الكراش
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_path.parent.mkdir(parents=True, exist_ok=True)
           proguard_rules = textwrap.dedent('''\
               # ===== General =====
-              -keepattributes SourceFile,LineNumberTable,Signature,*Annotation*
-              -keepattributes InnerClasses,EnclosingMethod
+              -keepattributes SourceFile,LineNumberTable,Signature,*Annotation*,EnclosingMethod,InnerClasses
               -dontwarn javax.annotation.**
               -dontwarn kotlin.**
+              -dontwarn org.conscrypt.**
+              -dontwarn org.bouncycastle.**
+              -dontwarn org.openjsse.**
 
-              # ===== Flutter & AndroidX Activity =====
+              # ===== Flutter Core =====
               -keep class io.flutter.app.** { *; }
               -keep class io.flutter.plugin.** { *; }
               -keep class io.flutter.util.** { *; }
               -keep class io.flutter.view.** { *; }
               -keep class io.flutter.** { *; }
               -keep class io.flutter.plugins.** { *; }
-              -keep class androidx.activity.** { *; }
-              -keep class com.rifkoora.app.MainActivity { *; }
+              -keep class io.flutter.embedding.** { *; }
               -dontwarn io.flutter.embedding.**
+
+              # ===== MainActivity =====
+              -keep class com.rifkoora.app.MainActivity { *; }
+              -keep class com.rifkoora.app.** { *; }
+
+              # ===== AndroidX =====
+              -keep class androidx.activity.** { *; }
+              -keep class androidx.fragment.** { *; }
+              -keep class androidx.core.** { *; }
+              -keep class androidx.lifecycle.** { *; }
+              -keep class androidx.savedstate.** { *; }
               -dontwarn androidx.activity.**
 
               # ===== AdMob / Google Mobile Ads =====
               -keep class com.google.android.gms.ads.** { *; }
               -keep class com.google.ads.** { *; }
+              -keep class com.google.android.gms.common.** { *; }
+              -keep class com.google.android.gms.tasks.** { *; }
               -dontwarn com.google.android.gms.**
               -dontwarn com.google.ads.**
 
-              # ===== Gson / Models =====
+              # ===== Gson / JSON Models =====
+              -keepattributes Signature
+              -keepattributes *Annotation*
               -keepclassmembers,allowobfuscation class * {
                 @com.google.gson.annotations.SerializedName <fields>;
               }
               -keep class **.models.** { *; }
               -keepclassmembers class **.models.** { *; }
+              -keep class * implements com.google.gson.TypeAdapter
+              -keep class * implements com.google.gson.TypeAdapterFactory
+              -keep class * implements com.google.gson.JsonSerializer
+              -keep class * implements com.google.gson.JsonDeserializer
 
               # ===== Kotlin =====
               -keep class kotlin.Metadata { *; }
-              -dontwarn kotlin.**
               -keepclassmembers class **$WhenMappings {
                   <fields>;
               }
               -keepclassmembers class kotlin.Metadata {
                   public <methods>;
               }
+              -dontwarn kotlin.**
+              -keep class kotlin.coroutines.** { *; }
+
+              # ===== OkHttp / Networking (شائع في تطبيقات الرياضة) =====
+              -dontwarn okhttp3.**
+              -dontwarn okio.**
+              -keep class okhttp3.** { *; }
+              -keep interface okhttp3.** { *; }
+              -keep class okio.** { *; }
+
+              # ===== Keep native methods =====
+              -keepclasseswithmembernames class * {
+                  native <methods>;
+              }
+
+              # ===== Prevent stripping of enums =====
+              -keepclassmembers enum * {
+                  public static **[] values();
+                  public static ** valueOf(java.lang.String);
+              }
           ''')
           proguard_path.write_text(proguard_rules, encoding="utf-8")
-          print("proguard-rules.pro created successfully")
+          print("proguard-rules.pro created successfully with enhanced rules")
 
-          # 3. MainActivity.kt نظيف بدون enableEdgeToEdge() المسبب للإغلاق الفوري عند الفتح
+          # 3. MainActivity.kt نظيف وآمن (بدون enableEdgeToEdge)
           main_activity_path = Path("android/app/src/main/kotlin/com/rifkoora/app/MainActivity.kt")
           main_activity_path.parent.mkdir(parents=True, exist_ok=True)
           main_activity_code = textwrap.dedent('''\
               package com.rifkoora.app
 
-              import android.os.Bundle
               import io.flutter.embedding.android.FlutterActivity
 
-              class MainActivity : FlutterActivity() {
-                  override fun onCreate(savedInstanceState: Bundle?) {
-                      super.onCreate(savedInstanceState)
-                  }
-              }
+              class MainActivity : FlutterActivity()
           ''')
           main_activity_path.write_text(main_activity_code, encoding="utf-8")
-          print("MainActivity.kt updated safely for FlutterActivity")
+          print("MainActivity.kt updated safely (clean FlutterActivity)")
 
           # 4. إنشاء ملف key.properties من Secrets
           store_password = os.environ.get("KEYSTORE_PASSWORD", "")
@@ -220,7 +262,7 @@ jobs:
               encoding="utf-8",
           )
 
-          # 5. إعداد build.gradle / build.gradle.kts مع الإبقاء على R8 و proguard-android-optimize.txt
+          # 5. إعداد build.gradle / build.gradle.kts
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
@@ -265,10 +307,11 @@ jobs:
               else:
                   content = insert_before_build_types(content, signing_configs_block)
 
+              # مهم: minifyEnabled = false لتجنب الكراش الفوري
               release_block_kts = textwrap.dedent('''\
                   release {
                       signingConfig = signingConfigs.getByName("release")
-                      isMinifyEnabled = true
+                      isMinifyEnabled = false
                       isShrinkResources = false
                       proguardFiles(
                           getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -325,7 +368,7 @@ jobs:
               release_block_groovy = textwrap.dedent('''\
                   release {
                       signingConfig signingConfigs.release
-                      minifyEnabled true
+                      minifyEnabled false
                       shrinkResources false
                       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
                   }
@@ -338,7 +381,7 @@ jobs:
 
               gradle_groovy.write_text(content, encoding="utf-8")
 
-          print("RifKoora configured successfully with DEX optimization preserved.")
+          print("RifKoora configured successfully - minify DISABLED to prevent crash on launch")
           PY
 
       - name: Get dependencies
