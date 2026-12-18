@@ -147,19 +147,25 @@ jobs:
 
               manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. قواعد R8 محسّنة جداً لمنع الكراش
+          # 2. قواعد R8 قوية جداً ومناسبة لـ Flutter + AdMob
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_path.parent.mkdir(parents=True, exist_ok=True)
           proguard_rules = textwrap.dedent('''\
-              # ===== General =====
-              -keepattributes SourceFile,LineNumberTable,Signature,*Annotation*,EnclosingMethod,InnerClasses
+              # =====================================================
+              # RifKoora - Strong R8 / ProGuard Rules (Stable)
+              # =====================================================
+
+              # ----- General -----
+              -keepattributes SourceFile,LineNumberTable,Signature,*Annotation*,EnclosingMethod,InnerClasses,Exceptions
+              -keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
               -dontwarn javax.annotation.**
               -dontwarn kotlin.**
               -dontwarn org.conscrypt.**
               -dontwarn org.bouncycastle.**
               -dontwarn org.openjsse.**
+              -dontwarn sun.misc.**
 
-              # ===== Flutter Core =====
+              # ----- Flutter Core (مهم جداً) -----
               -keep class io.flutter.app.** { *; }
               -keep class io.flutter.plugin.** { *; }
               -keep class io.flutter.util.** { *; }
@@ -167,42 +173,56 @@ jobs:
               -keep class io.flutter.** { *; }
               -keep class io.flutter.plugins.** { *; }
               -keep class io.flutter.embedding.** { *; }
+              -keep class io.flutter.embedding.engine.** { *; }
+              -keep class io.flutter.embedding.android.** { *; }
               -dontwarn io.flutter.embedding.**
+              -dontwarn io.flutter.plugin.**
 
-              # ===== MainActivity =====
+              # ----- MainActivity & App Package -----
               -keep class com.rifkoora.app.MainActivity { *; }
               -keep class com.rifkoora.app.** { *; }
+              -keepclassmembers class com.rifkoora.app.** { *; }
 
-              # ===== AndroidX =====
+              # ----- AndroidX (مهم) -----
               -keep class androidx.activity.** { *; }
               -keep class androidx.fragment.** { *; }
               -keep class androidx.core.** { *; }
               -keep class androidx.lifecycle.** { *; }
               -keep class androidx.savedstate.** { *; }
+              -keep class androidx.appcompat.** { *; }
+              -keep class androidx.tracing.** { *; }
               -dontwarn androidx.activity.**
+              -dontwarn androidx.fragment.**
 
-              # ===== AdMob / Google Mobile Ads =====
+              # ----- Google Mobile Ads / AdMob -----
               -keep class com.google.android.gms.ads.** { *; }
               -keep class com.google.ads.** { *; }
               -keep class com.google.android.gms.common.** { *; }
               -keep class com.google.android.gms.tasks.** { *; }
+              -keep class com.google.android.gms.internal.** { *; }
+              -keep class com.google.android.gms.** { *; }
               -dontwarn com.google.android.gms.**
               -dontwarn com.google.ads.**
 
-              # ===== Gson / JSON Models =====
+              # ----- Gson / JSON -----
               -keepattributes Signature
               -keepattributes *Annotation*
-              -keepclassmembers,allowobfuscation class * {
-                @com.google.gson.annotations.SerializedName <fields>;
-              }
-              -keep class **.models.** { *; }
-              -keepclassmembers class **.models.** { *; }
+              -keep class com.google.gson.** { *; }
               -keep class * implements com.google.gson.TypeAdapter
               -keep class * implements com.google.gson.TypeAdapterFactory
               -keep class * implements com.google.gson.JsonSerializer
               -keep class * implements com.google.gson.JsonDeserializer
+              -keepclassmembers,allowobfuscation class * {
+                  @com.google.gson.annotations.SerializedName <fields>;
+              }
+              -keep class **.models.** { *; }
+              -keepclassmembers class **.models.** { *; }
+              -keep class **.model.** { *; }
+              -keepclassmembers class **.model.** { *; }
+              -keep class **.data.** { *; }
+              -keepclassmembers class **.data.** { *; }
 
-              # ===== Kotlin =====
+              # ----- Kotlin -----
               -keep class kotlin.Metadata { *; }
               -keepclassmembers class **$WhenMappings {
                   <fields>;
@@ -210,31 +230,59 @@ jobs:
               -keepclassmembers class kotlin.Metadata {
                   public <methods>;
               }
-              -dontwarn kotlin.**
               -keep class kotlin.coroutines.** { *; }
+              -keep class kotlinx.coroutines.** { *; }
+              -dontwarn kotlin.**
+              -dontwarn kotlinx.coroutines.**
 
-              # ===== OkHttp / Networking (شائع في تطبيقات الرياضة) =====
+              # ----- OkHttp / Networking -----
               -dontwarn okhttp3.**
               -dontwarn okio.**
+              -dontwarn org.codehaus.mojo.animal_sniffer.*
               -keep class okhttp3.** { *; }
               -keep interface okhttp3.** { *; }
               -keep class okio.** { *; }
+              -keep class retrofit2.** { *; }
+              -dontwarn retrofit2.**
 
-              # ===== Keep native methods =====
+              # ----- Keep native methods -----
               -keepclasseswithmembernames class * {
                   native <methods>;
               }
 
-              # ===== Prevent stripping of enums =====
+              # ----- Enums -----
               -keepclassmembers enum * {
                   public static **[] values();
                   public static ** valueOf(java.lang.String);
               }
+
+              # ----- Parcelable -----
+              -keep class * implements android.os.Parcelable {
+                  public static final android.os.Parcelable$Creator *;
+              }
+
+              # ----- Serializable -----
+              -keepclassmembers class * implements java.io.Serializable {
+                  static final long serialVersionUID;
+                  private static final java.io.ObjectStreamField[] serialPersistentFields;
+                  private void writeObject(java.io.ObjectOutputStream);
+                  private void readObject(java.io.ObjectInputStream);
+                  java.lang.Object writeReplace();
+                  java.lang.Object readResolve();
+              }
+
+              # ----- Keep custom Application class if exists -----
+              -keep public class * extends android.app.Application
+
+              # ----- Prevent stripping of important reflection -----
+              -keepclassmembers class * {
+                  @android.webkit.JavascriptInterface <methods>;
+              }
           ''')
           proguard_path.write_text(proguard_rules, encoding="utf-8")
-          print("proguard-rules.pro created successfully with enhanced rules")
+          print("proguard-rules.pro created successfully with strong stable rules")
 
-          # 3. MainActivity.kt نظيف وآمن (بدون enableEdgeToEdge)
+          # 3. MainActivity.kt نظيف وآمن
           main_activity_path = Path("android/app/src/main/kotlin/com/rifkoora/app/MainActivity.kt")
           main_activity_path.parent.mkdir(parents=True, exist_ok=True)
           main_activity_code = textwrap.dedent('''\
@@ -245,7 +293,7 @@ jobs:
               class MainActivity : FlutterActivity()
           ''')
           main_activity_path.write_text(main_activity_code, encoding="utf-8")
-          print("MainActivity.kt updated safely (clean FlutterActivity)")
+          print("MainActivity.kt updated safely")
 
           # 4. إنشاء ملف key.properties من Secrets
           store_password = os.environ.get("KEYSTORE_PASSWORD", "")
@@ -262,7 +310,7 @@ jobs:
               encoding="utf-8",
           )
 
-          # 5. إعداد build.gradle / build.gradle.kts
+          # 5. إعداد build.gradle
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
 
@@ -307,11 +355,11 @@ jobs:
               else:
                   content = insert_before_build_types(content, signing_configs_block)
 
-              # مهم: minifyEnabled = false لتجنب الكراش الفوري
+              # R8 مفعّل مع قواعد قوية + shrinkResources مقفل للأمان
               release_block_kts = textwrap.dedent('''\
                   release {
                       signingConfig = signingConfigs.getByName("release")
-                      isMinifyEnabled = false
+                      isMinifyEnabled = true
                       isShrinkResources = false
                       proguardFiles(
                           getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -368,7 +416,7 @@ jobs:
               release_block_groovy = textwrap.dedent('''\
                   release {
                       signingConfig signingConfigs.release
-                      minifyEnabled false
+                      minifyEnabled true
                       shrinkResources false
                       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
                   }
@@ -381,7 +429,7 @@ jobs:
 
               gradle_groovy.write_text(content, encoding="utf-8")
 
-          print("RifKoora configured successfully - minify DISABLED to prevent crash on launch")
+          print("RifKoora configured successfully with R8 ENABLED + strong rules")
           PY
 
       - name: Get dependencies
