@@ -6,6 +6,32 @@ import 'api_service.dart';
 import 'app_config.dart';
 import 'match_details_page.dart';
 
+typedef _JsonMap = Map<String, dynamic>;
+
+bool _isJsonMap(dynamic value) =>
+    value is _JsonMap || value is Map<dynamic, dynamic>;
+
+_JsonMap _toJsonMap(dynamic value) {
+  if (value is _JsonMap) return value;
+  if (value is Map<dynamic, dynamic>) {
+    final result = <String, dynamic>{};
+    value.forEach((k, v) => result[k.toString()] = v);
+    return result;
+  }
+  return <String, dynamic>{};
+}
+
+List<dynamic> _toJsonList(dynamic value) {
+  if (value is List<dynamic>) return value;
+  return const <dynamic>[];
+}
+
+int _parseOrder(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '') ?? 99;
+}
+
 void main() {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
@@ -102,43 +128,22 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   Timer? _secondTickTimer;
   Timer? _liveDetailsTimer;
 
-  Map<String, dynamic> _settings = {
+  _JsonMap _settings = <String, dynamic>{
     'siteTitle': 'RifKoora',
     'announcement': '',
   };
-  List<dynamic> _leagues = [];
-  List<dynamic> _matches = [];
-  Map<String, dynamic> _standings = {};
-  Map<String, dynamic> _topScorers = {};
-  List<dynamic> _news = [];
-  final Map<String, List>> _localNewsComments = {};
+  List<dynamic> _leagues = const [];
+  List<dynamic> _matches = const [];
+  _JsonMap _standings = <String, dynamic>{};
+  _JsonMap _topScorers = <String, dynamic>{};
+  List<dynamic> _news = const [];
+  final Map<String, List<dynamic>> _localNewsComments = {};
 
   late String _selectedLocalDate;
   late String _lastTodayIso;
   bool _liveOnly = false;
   String? _selectedStandingLeague;
   String? _selectedScorerLeague;
-
-  Map<String, dynamic> _asStringMap(dynamic value) {
-    if (value is Map<String, dynamic>) return value;
-    if (value is Map) {
-      return value.map(
-        (key, val) => MapEntry(key.toString(), val),
-      );
-    }
-    return {};
-  }
-
-  List<dynamic> _asList(dynamic value) {
-    if (value is List) return value;
-    return const [];
-  }
-
-  int _parseOrder(dynamic value) {
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-    return int.tryParse(value?.toString() ?? '') ?? 99;
-  }
 
   @override
   void initState() {
@@ -190,13 +195,14 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     }
 
     for (final item in _matches) {
-      if (item is! Map) continue;
-      if (ApiService.isMatchLive(item)) {
-        final currentStatus = (item['status'] ?? 'NS').toString().toUpperCase();
+      if (!_isJsonMap(item)) continue;
+      final m = _toJsonMap(item);
+      if (ApiService.isMatchLive(m)) {
+        final currentStatus = (m['status'] ?? 'NS').toString().toUpperCase();
         if (currentStatus == 'NS') {
-          item['status'] = 'LIVE';
-          item['scoreHome'] ??= 0;
-          item['scoreAway'] ??= 0;
+          m['status'] = 'LIVE';
+          m['scoreHome'] ??= 0;
+          m['scoreAway'] ??= 0;
         }
         needsRebuild = true;
       }
@@ -216,31 +222,31 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     try {
       final decoded = await ApiService.fetchAppData();
       if (!mounted) return;
-      final data = _asStringMap(decoded);
+      final data = _toJsonMap(decoded);
 
       final parsedStandings = <String, dynamic>{};
-      if (data['standings'] is Map) {
-        _asStringMap(data['standings']).forEach((k, v) {
+      if (_isJsonMap(data['standings'])) {
+        _toJsonMap(data['standings']).forEach((k, v) {
           parsedStandings[k.toString()] = v;
         });
       }
 
       final parsedScorers = <String, dynamic>{};
-      if (data['topScorers'] is Map) {
-        _asStringMap(data['topScorers']).forEach((k, v) {
+      if (_isJsonMap(data['topScorers'])) {
+        _toJsonMap(data['topScorers']).forEach((k, v) {
           parsedScorers[k.toString()] = v;
         });
       }
 
       setState(() {
-        if (data['settings'] is Map) {
-          _settings = _asStringMap(data['settings']);
+        if (_isJsonMap(data['settings'])) {
+          _settings = _toJsonMap(data['settings']);
         }
-        _leagues = _asList(data['leagues']);
-        _matches = _asList(data['matches']);
+        _leagues = _toJsonList(data['leagues']);
+        _matches = _toJsonList(data['matches']);
         _standings = parsedStandings;
         _topScorers = parsedScorers;
-        _news = _asList(data['news']);
+        _news = _toJsonList(data['news']);
 
         if (_standings.isNotEmpty &&
             (_selectedStandingLeague == null ||
@@ -600,12 +606,14 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   }
 
   Widget _buildLeaguesTab() {
-    final Set<String> allNamesSet = {};
-    final Map<String, String> leagueLogos = {};
-    final Map<String, int> orderMap = {};
+    final allNamesSet = <String>{};
+    final leagueLogos = <String, String>{};
+    final orderMap = <String, int>{};
 
-    for (final l in _leagues) {
-      if (l is Map && l['name'] != null) {
+    for (final rawLeague in _leagues) {
+      if (!_isJsonMap(rawLeague)) continue;
+      final l = _toJsonMap(rawLeague);
+      if (l['name'] != null) {
         final name = l['name'].toString();
         allNamesSet.add(name);
         orderMap[name] = _parseOrder(l['order']);
@@ -617,8 +625,10 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     for (final k in _standings.keys) {
       allNamesSet.add(k);
     }
-    for (final m in _matches) {
-      if (m is Map && m['league'] != null) {
+    for (final rawMatch in _matches) {
+      if (!_isJsonMap(rawMatch)) continue;
+      final m = _toJsonMap(rawMatch);
+      if (m['league'] != null) {
         allNamesSet.add(m['league'].toString());
       }
     }
@@ -645,9 +655,10 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
           final logo = leagueLogos[name];
           final hasStanding = _standings.containsKey(name);
           final hasScorers = _topScorers.containsKey(name);
-          final matchesCount = _matches
-              .where((m) => m is Map && m['league']?.toString() == name)
-              .length;
+          final matchesCount = _matches.where((rawMatch) {
+            if (!_isJsonMap(rawMatch)) return false;
+            return _toJsonMap(rawMatch)['league']?.toString() == name;
+          }).length;
 
           return InkWell(
             onTap: () {
@@ -762,28 +773,33 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   }
 
   Widget _buildMatchesTab() {
-    final liveMatches = _matches
-        .where((m) => m is Map && ApiService.isMatchLive(m))
-        .toList();
+    final liveMatches = _matches.where((rawMatch) {
+      if (!_isJsonMap(rawMatch)) return false;
+      return ApiService.isMatchLive(_toJsonMap(rawMatch));
+    }).toList();
+
     final displayedMatches = _liveOnly
         ? liveMatches
-        : _matches
-            .where((m) =>
-                m is Map &&
-                ApiService.getLocalMatchDate(m, _selectedLocalDate) ==
-                    _selectedLocalDate)
-            .toList();
+        : _matches.where((rawMatch) {
+            if (!_isJsonMap(rawMatch)) return false;
+            final m = _toJsonMap(rawMatch);
+            return ApiService.getLocalMatchDate(m, _selectedLocalDate) ==
+                _selectedLocalDate;
+          }).toList();
 
-    final Map<String, List<dynamic>> grouped = {};
-    for (final m in displayedMatches) {
-      if (m is! Map) continue;
+    final grouped = <String, List<dynamic>>{};
+    for (final rawMatch in displayedMatches) {
+      if (!_isJsonMap(rawMatch)) continue;
+      final m = _toJsonMap(rawMatch);
       final lg = m['league']?.toString() ?? 'بطولات متنوعة';
-      grouped.putIfAbsent(lg, () => []).add(m);
+      grouped.putIfAbsent(lg, () => <dynamic>[]).add(m);
     }
 
-    final Map<String, int> orderMap = {};
-    for (final l in _leagues) {
-      if (l is Map && l['name'] != null) {
+    final orderMap = <String, int>{};
+    for (final rawLeague in _leagues) {
+      if (!_isJsonMap(rawLeague)) continue;
+      final l = _toJsonMap(rawLeague);
+      if (l['name'] != null) {
         orderMap[l['name'].toString()] = _parseOrder(l['order']);
       }
     }
@@ -898,11 +914,12 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                       : offset == -2
                           ? 'أول أمس'
                           : daysAr[date.weekday % 7];
-          final count = _matches
-              .where((m) =>
-                  m is Map &&
-                  ApiService.getLocalMatchDate(m, _selectedLocalDate) == iso)
-              .length;
+          final count = _matches.where((rawMatch) {
+            if (!_isJsonMap(rawMatch)) return false;
+            return ApiService.getLocalMatchDate(
+                    _toJsonMap(rawMatch), _selectedLocalDate) ==
+                iso;
+          }).length;
           final isSelected = !_liveOnly && iso == _selectedLocalDate;
 
           return GestureDetector(
@@ -1005,8 +1022,9 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     );
   }
 
-  Widget _buildMatchRow(dynamic m) {
-    if (m is! Map) return const SizedBox.shrink();
+  Widget _buildMatchRow(dynamic rawMatch) {
+    if (!_isJsonMap(rawMatch)) return const SizedBox.shrink();
+    final m = _toJsonMap(rawMatch);
 
     final status = (m['status'] ?? 'NS').toString().toUpperCase();
     final isLive = ApiService.isMatchLive(m);
@@ -1019,7 +1037,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     final liveText =
         'مباشر ${minStr.isNotEmpty ? minStr : ''}${pulse ? ' •' : ''}';
 
-    final List<String> meta = [
+    final meta = <String>[
       if (channel.isNotEmpty) '📺 $channel',
       if (commentator.isNotEmpty) '🎙️ $commentator',
       if (stadium.isNotEmpty) '🏟️ $stadium',
@@ -1037,9 +1055,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
               liveMinute: ApiService.computeLiveMinute(m),
               localTime: ApiService.getLocalMatchTime(m),
               leagueStandings:
-                  _standings[m['league']?.toString() ?? ''] is List
-                      ? (_standings[m['league']?.toString() ?? ''] as List)
-                      : [],
+                  _toJsonList(_standings[m['league']?.toString() ?? '']),
               onLoadDetails: () => ApiService.fetchSingleMatchDetails(m),
             ),
           ),
@@ -1219,7 +1235,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             _standings.containsKey(_selectedStandingLeague))
         ? _selectedStandingLeague!
         : leagueNames.first;
-    final rows = _asList(_standings[activeLeague]);
+    final rows = _toJsonList(_standings[activeLeague]);
 
     final headerColor = widget.isDark
         ? const Color(0xFF273549)
@@ -1304,8 +1320,9 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                 ),
                 ...rows.asMap().entries.map((entry) {
                   final idx = entry.key;
-                  final item = entry.value;
-                  if (item is! Map) return const SizedBox.shrink();
+                  final rawItem = entry.value;
+                  if (!_isJsonMap(rawItem)) return const SizedBox.shrink();
+                  final item = _toJsonMap(rawItem);
                   final isLast = idx == rows.length - 1;
                   final rank = _parseOrder(item['rank'] ?? (idx + 1));
                   final goalsText = '${item['gf'] ?? 0}:${item['ga'] ?? 0}';
@@ -1449,7 +1466,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             _topScorers.containsKey(_selectedScorerLeague))
         ? _selectedScorerLeague!
         : leagueNames.first;
-    final rows = _asList(_topScorers[activeLeague]);
+    final rows = _toJsonList(_topScorers[activeLeague]);
 
     return RefreshIndicator(
       color: AppConfig.primaryBlue,
@@ -1472,8 +1489,9 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             child: Column(
               children: rows.asMap().entries.map((entry) {
                 final index = entry.key;
-                final item = entry.value;
-                if (item is! Map) return const SizedBox.shrink();
+                final rawItem = entry.value;
+                if (!_isJsonMap(rawItem)) return const SizedBox.shrink();
+                final item = _toJsonMap(rawItem);
                 final isLast = index == rows.length - 1;
                 final photo = (item['photo'] ?? '').toString();
 
@@ -1591,8 +1609,9 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
         itemCount: _news.length,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, idx) {
-          final item = _news[idx];
-          if (item is! Map) return const SizedBox.shrink();
+          final rawItem = _news[idx];
+          if (!_isJsonMap(rawItem)) return const SizedBox.shrink();
+          final item = _toJsonMap(rawItem);
           final newsId = (item['id'] ?? idx).toString();
           String img = '';
           try {
@@ -1600,10 +1619,9 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
           } catch (_) {
             img = '';
           }
-          final remoteComments =
-              item['comments'] is List ? (item['comments'] as List).length : 0;
-          final commentsCount =
-              remoteComments + (_localNewsComments[newsId]?.length ?? 0);
+          final remoteComments = _toJsonList(item['comments']).length;
+          final localComments = _toJsonList(_localNewsComments[newsId]).length;
+          final commentsCount = remoteComments + localComments;
 
           return InkWell(
             onTap: () => _openNewsDetailsSheet(item, idx),
@@ -1680,8 +1698,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     );
   }
 
-  void _openNewsDetailsSheet(dynamic item, int idx) {
-    final map = item is Map ? item : const {};
+  void _openNewsDetailsSheet(dynamic rawItem, int idx) {
+    final map = _toJsonMap(rawItem);
     final newsId = (map['id'] ?? idx).toString();
     String img = '';
     try {
@@ -1700,9 +1718,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
       ),
       builder: (_) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          final remoteList =
-              map['comments'] is List ? (map['comments'] as List) : const [];
-          final localList = _localNewsComments[newsId] ?? const [];
+          final remoteList = _toJsonList(map['comments']);
+          final localList = _toJsonList(_localNewsComments[newsId]);
           final allComments = <dynamic>[...remoteList, ...localList];
 
           return Padding(
@@ -1740,8 +1757,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 15)),
                     const SizedBox(height: 8),
-                    ...allComments.map((c) {
-                      final cm = c is Map ? c : const {};
+                    ...allComments.map((rawComment) {
+                      final cm = _toJsonMap(rawComment);
                       return Container(
                         margin: const EdgeInsets.only(bottom: 8),
                         padding: const EdgeInsets.all(10),
@@ -1785,12 +1802,15 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                           onPressed: () {
                             final txt = commentCtrl.text.trim();
                             if (txt.isEmpty) return;
-                            _localNewsComments
-                                .putIfAbsent(newsId, () => [])
-                                .add({
-                              'author': 'متابع RifKoora',
-                              'text': txt,
-                            });
+                            final currentList =
+                                _toJsonList(_localNewsComments[newsId]);
+                            _localNewsComments[newsId] = <dynamic>[
+                              ...currentList,
+                              <String, dynamic>{
+                                'author': 'متابع RifKoora',
+                                'text': txt,
+                              },
+                            ];
                             commentCtrl.clear();
                             setSheetState(() {});
                             setState(() {});
