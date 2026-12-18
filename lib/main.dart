@@ -6,14 +6,23 @@ import 'api_service.dart';
 import 'app_config.dart';
 import 'match_details_page.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await AdService.init();
-  } catch (_) {
-    // تجنب إيقاف التطبيق عند الإقلاع إذا فشلت تهيئة الإعلانات
-  }
-  runApp(const RifGoalApp());
+void main() {
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    FlutterError.onError = (FlutterErrorDetails details) {
+      FlutterError.presentError(details);
+    };
+
+    try {
+      await AdService.init();
+    } catch (_) {
+      // تجنب إيقاف التطبيق عند الإقلاع إذا فشلت تهيئة الإعلانات
+    }
+
+    runApp(const RifGoalApp());
+  }, (Object error, StackTrace stackTrace) {
+    // منع الخروج الفوري من الأخطاء غير الملتقطة في Zone
+  });
 }
 
 class RifGoalApp extends StatefulWidget {
@@ -97,12 +106,12 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     'siteTitle': 'RifKoora',
     'announcement': '',
   };
-  List _leagues = [];
-  List _matches = [];
+  List<dynamic> _leagues = [];
+  List<dynamic> _matches = [];
   Map<String, dynamic> _standings = {};
   Map<String, dynamic> _topScorers = {};
-  List _news = [];
-  final Map<String, List> _localNewsComments = {};
+  List<dynamic> _news = [];
+  final Map<String, List>> _localNewsComments = {};
 
   late String _selectedLocalDate;
   late String _lastTodayIso;
@@ -112,8 +121,23 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
 
   Map<String, dynamic> _asStringMap(dynamic value) {
     if (value is Map<String, dynamic>) return value;
-    if (value is Map) return Map<String, dynamic>.from(value);
+    if (value is Map) {
+      return value.map(
+        (key, val) => MapEntry(key.toString(), val),
+      );
+    }
     return {};
+  }
+
+  List<dynamic> _asList(dynamic value) {
+    if (value is List) return value;
+    return const [];
+  }
+
+  int _parseOrder(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 99;
   }
 
   @override
@@ -168,7 +192,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     for (final item in _matches) {
       if (item is! Map) continue;
       if (ApiService.isMatchLive(item)) {
-        if ((item['status'] ?? 'NS').toString().toUpperCase() == 'NS') {
+        final currentStatus = (item['status'] ?? 'NS').toString().toUpperCase();
+        if (currentStatus == 'NS') {
           item['status'] = 'LIVE';
           item['scoreHome'] ??= 0;
           item['scoreAway'] ??= 0;
@@ -180,7 +205,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     if (needsRebuild) setState(() {});
   }
 
-  Future _loadData({bool silent = false}) async {
+  Future<void> _loadData({bool silent = false}) async {
     if (!silent) {
       setState(() {
         _isLoading = true;
@@ -193,17 +218,29 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
       if (!mounted) return;
       final data = _asStringMap(decoded);
 
+      final parsedStandings = <String, dynamic>{};
+      if (data['standings'] is Map) {
+        _asStringMap(data['standings']).forEach((k, v) {
+          parsedStandings[k.toString()] = v;
+        });
+      }
+
+      final parsedScorers = <String, dynamic>{};
+      if (data['topScorers'] is Map) {
+        _asStringMap(data['topScorers']).forEach((k, v) {
+          parsedScorers[k.toString()] = v;
+        });
+      }
+
       setState(() {
         if (data['settings'] is Map) {
           _settings = _asStringMap(data['settings']);
         }
-        _leagues = data['leagues'] is List ? data['leagues'] as List : [];
-        _matches = data['matches'] is List ? data['matches'] as List : [];
-        _standings =
-            data['standings'] is Map ? _asStringMap(data['standings']) : {};
-        _topScorers =
-            data['topScorers'] is Map ? _asStringMap(data['topScorers']) : {};
-        _news = data['news'] is List ? data['news'] as List : [];
+        _leagues = _asList(data['leagues']);
+        _matches = _asList(data['matches']);
+        _standings = parsedStandings;
+        _topScorers = parsedScorers;
+        _news = _asList(data['news']);
 
         if (_standings.isNotEmpty &&
             (_selectedStandingLeague == null ||
@@ -288,7 +325,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                 ),
                 const SizedBox(height: 14),
                 SwitchListTile(
-                  activeColor: AppConfig.primaryBlue,
+                  activeThumbColor: AppConfig.primaryBlue,
                   secondary: const Icon(Icons.dark_mode,
                       color: AppConfig.primaryBlue),
                   title: const Text('الوضع الليلي الداكن',
@@ -565,11 +602,13 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   Widget _buildLeaguesTab() {
     final Set<String> allNamesSet = {};
     final Map<String, String> leagueLogos = {};
+    final Map<String, int> orderMap = {};
 
     for (final l in _leagues) {
       if (l is Map && l['name'] != null) {
         final name = l['name'].toString();
         allNamesSet.add(name);
+        orderMap[name] = _parseOrder(l['order']);
         if (l['logo'] != null && l['logo'].toString().isNotEmpty) {
           leagueLogos[name] = l['logo'].toString();
         }
@@ -581,13 +620,6 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     for (final m in _matches) {
       if (m is Map && m['league'] != null) {
         allNamesSet.add(m['league'].toString());
-      }
-    }
-
-    final Map<String, int> orderMap = {};
-    for (final l in _leagues) {
-      if (l is Map && l['name'] != null) {
-        orderMap[l['name'].toString()] = (l['order'] as num?)?.toInt() ?? 99;
       }
     }
 
@@ -742,7 +774,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                     _selectedLocalDate)
             .toList();
 
-    final Map<String, List> grouped = {};
+    final Map<String, List<dynamic>> grouped = {};
     for (final m in displayedMatches) {
       if (m is! Map) continue;
       final lg = m['league']?.toString() ?? 'بطولات متنوعة';
@@ -752,7 +784,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     final Map<String, int> orderMap = {};
     for (final l in _leagues) {
       if (l is Map && l['name'] != null) {
-        orderMap[l['name'].toString()] = (l['order'] as num?)?.toInt() ?? 99;
+        orderMap[l['name'].toString()] = _parseOrder(l['order']);
       }
     }
     final sortedLeagues = grouped.keys.toList()
@@ -786,7 +818,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: _liveOnly
-                        ? Colors.red.withOpacity(0.12)
+                        ? Colors.red.withValues(alpha: 0.12)
                         : (widget.isDark
                             ? const Color(0xFF1E293B)
                             : Colors.white),
@@ -933,7 +965,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     );
   }
 
-  Widget _buildLeagueCard(String leagueName, List leagueMatches) {
+  Widget _buildLeagueCard(String leagueName, List<dynamic> leagueMatches) {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
@@ -1084,7 +1116,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 1),
                           decoration: BoxDecoration(
-                            color: Colors.red.withOpacity(0.15),
+                            color: Colors.red.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -1183,9 +1215,11 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
               style: TextStyle(color: AppConfig.textGray)));
     }
 
-    final rows = (_standings[_selectedStandingLeague] is List)
-        ? (_standings[_selectedStandingLeague] as List)
-        : [];
+    final activeLeague = (_selectedStandingLeague != null &&
+            _standings.containsKey(_selectedStandingLeague))
+        ? _selectedStandingLeague!
+        : leagueNames.first;
+    final rows = _asList(_standings[activeLeague]);
 
     final headerColor = widget.isDark
         ? const Color(0xFF273549)
@@ -1199,7 +1233,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
         children: [
           _buildLeaguesHorizontalBar(
             leagueNames: leagueNames,
-            selectedLeague: _selectedStandingLeague,
+            selectedLeague: activeLeague,
             onSelect: (name) => setState(() => _selectedStandingLeague = name),
           ),
           const SizedBox(height: 12),
@@ -1273,9 +1307,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                   final item = entry.value;
                   if (item is! Map) return const SizedBox.shrink();
                   final isLast = idx == rows.length - 1;
-                  final rank = item['rank'] ?? (idx + 1);
-                  final goalsText =
-                      '${item['gf'] ?? 0}:${item['ga'] ?? 0}';
+                  final rank = _parseOrder(item['rank'] ?? (idx + 1));
+                  final goalsText = '${item['gf'] ?? 0}:${item['ga'] ?? 0}';
 
                   return Container(
                     padding:
@@ -1294,7 +1327,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 2),
                             decoration: BoxDecoration(
-                              color: (rank is num && rank <= 4)
+                              color: rank <= 4
                                   ? AppConfig.softBlue
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(5),
@@ -1305,7 +1338,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 11.5,
-                                color: (rank is num && rank <= 4)
+                                color: rank <= 4
                                     ? AppConfig.primaryBlue
                                     : (widget.isDark
                                         ? Colors.white70
@@ -1412,9 +1445,11 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
               style: TextStyle(color: AppConfig.textGray)));
     }
 
-    final rows = (_topScorers[_selectedScorerLeague] is List)
-        ? (_topScorers[_selectedScorerLeague] as List)
-        : [];
+    final activeLeague = (_selectedScorerLeague != null &&
+            _topScorers.containsKey(_selectedScorerLeague))
+        ? _selectedScorerLeague!
+        : leagueNames.first;
+    final rows = _asList(_topScorers[activeLeague]);
 
     return RefreshIndicator(
       color: AppConfig.primaryBlue,
@@ -1424,7 +1459,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
         children: [
           _buildLeaguesHorizontalBar(
             leagueNames: leagueNames,
-            selectedLeague: _selectedScorerLeague,
+            selectedLeague: activeLeague,
             onSelect: (name) => setState(() => _selectedScorerLeague = name),
           ),
           const SizedBox(height: 16),
@@ -1565,10 +1600,10 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
           } catch (_) {
             img = '';
           }
-          final commentsCount = (item['comments'] is List
-                  ? (item['comments'] as List).length
-                  : 0) +
-              (_localNewsComments[newsId]?.length ?? 0);
+          final remoteComments =
+              item['comments'] is List ? (item['comments'] as List).length : 0;
+          final commentsCount =
+              remoteComments + (_localNewsComments[newsId]?.length ?? 0);
 
           return InkWell(
             onTap: () => _openNewsDetailsSheet(item, idx),
@@ -1665,10 +1700,10 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
       ),
       builder: (_) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          final List allComments = [
-            ...(map['comments'] is List ? map['comments'] as List : []),
-            ...(_localNewsComments[newsId] ?? []),
-          ];
+          final remoteList =
+              map['comments'] is List ? (map['comments'] as List) : const [];
+          final localList = _localNewsComments[newsId] ?? const [];
+          final allComments = <dynamic>[...remoteList, ...localList];
 
           return Padding(
             padding: EdgeInsets.only(
