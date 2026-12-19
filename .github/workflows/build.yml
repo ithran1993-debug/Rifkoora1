@@ -148,6 +148,21 @@ jobs:
                   )
                   settings_file.write_text(s_content, encoding="utf-8")
 
+          # 0b. إيقاف R8 Full Mode مؤقتاً لتفادي تعطل الإضافات
+          gradle_props = Path("android/gradle.properties")
+          gradle_props.parent.mkdir(parents=True, exist_ok=True)
+          props_text = gradle_props.read_text(encoding="utf-8") if gradle_props.exists() else ""
+          if "android.enableR8.fullMode=" in props_text:
+              props_text = re.sub(
+                  r'^android\.enableR8\.fullMode=.*$',
+                  'android.enableR8.fullMode=false',
+                  props_text,
+                  flags=re.MULTILINE,
+              )
+          else:
+              props_text = props_text.rstrip() + "\nandroid.enableR8.fullMode=false\n"
+          gradle_props.write_text(props_text, encoding="utf-8")
+
           # 1. تعديل AndroidManifest.xml
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
           if manifest_path.exists():
@@ -172,7 +187,7 @@ jobs:
 
               manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. قواعد R8 محسّنة (بدون إخفاء أخطاء Flutter/AndroidX/Kotlin)
+          # 2. قواعد R8 موسّعة مع حماية طبقات AndroidX و GMS
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_path.parent.mkdir(parents=True, exist_ok=True)
           proguard_rules = textwrap.dedent('''\
@@ -191,16 +206,29 @@ jobs:
               -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
               -keep class * extends io.flutter.embedding.engine.plugins.FlutterPlugin { *; }
               -keep class androidx.activity.** { *; }
+              -keep class androidx.fragment.app.** { *; }
+              -keep class androidx.lifecycle.** { *; }
+              -keep class androidx.versionedparcelable.** { *; }
               -keep class com.rifkoora.app.MainActivity { *; }
+
+              # ===== Serialization / Parcelable =====
+              -keepclassmembers class * implements android.os.Parcelable {
+                public static final ** CREATOR;
+              }
+              -keepclassmembers class * implements java.io.Serializable {
+                private static final long serialVersionUID;
+              }
 
               # ===== WebView JS Interfaces =====
               -keepclassmembers class * {
                 @android.webkit.JavascriptInterface <methods>;
               }
 
-              # ===== AdMob / Google Mobile Ads =====
+              # ===== AdMob / Google Mobile Ads & GMS =====
               -keep class com.google.android.gms.ads.** { *; }
               -keep class com.google.android.gms.internal.ads.** { *; }
+              -keep class com.google.android.gms.common.** { *; }
+              -keep class com.google.android.gms.dynamite.** { *; }
               -keep class com.google.ads.** { *; }
               -dontwarn com.google.android.gms.ads.**
 
