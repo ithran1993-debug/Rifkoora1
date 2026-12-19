@@ -253,7 +253,7 @@ jobs:
                   encoding="utf-8",
               )
 
-          # 4. Keystore properties (aligned with decoded file path)
+          # 4. Keystore properties (aligned with android/app/upload-keystore.jks)
           store_password = os.environ.get("KEYSTORE_PASSWORD", "")
           key_password = os.environ.get("KEY_PASSWORD", "") or store_password
           if not store_password:
@@ -263,7 +263,7 @@ jobs:
               f"storePassword={store_password}\n"
               f"keyPassword={key_password}\n"
               "keyAlias=upload\n"
-              "storeFile=app/upload-keystore.jks\n",
+              "storeFile=upload-keystore.jks\n",
               encoding="utf-8",
           )
 
