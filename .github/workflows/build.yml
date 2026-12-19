@@ -204,8 +204,9 @@ jobs:
           -keepattributes *Annotation*
           -keepattributes Signature
 
-          # Flutter embedding & generated plugin registrant
-          -keep class io.flutter.embedding.** { *; }
+          # Flutter embedding & plugins
+          -keep class io.flutter.** { *; }
+          -dontwarn io.flutter.**
           -keep class * extends io.flutter.embedding.engine.plugins.FlutterPlugin { *; }
 
           # Deferred components / Play Core missing classes in R8
@@ -233,6 +234,7 @@ jobs:
 
           # حماية إضافات Google Ads
           -keep class com.google.android.gms.ads.** { *; }
+          -keep class com.google.android.gms.internal.ads.** { *; }
           -dontwarn com.google.android.gms.ads.**
           """
           proguard_path.write_text(
