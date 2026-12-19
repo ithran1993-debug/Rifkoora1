@@ -129,17 +129,25 @@
           proguard_path = Path("android/app/proguard-rules.pro")
 
           proguard_rules = """
-          # RifKoora - Conservative R8 rules
+          # RifKoora - R8 rules
 
           -keepattributes Signature
           -keepattributes *Annotation*
           -keepattributes SourceFile,LineNumberTable
 
-          # Flutter embedding
+          # Flutter embedding & generated plugin registrant
           -keep class io.flutter.embedding.** { *; }
+          -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
+          -keep class * extends io.flutter.embedding.engine.plugins.FlutterPlugin { *; }
 
           # Main Activity
           -keep class com.rifkoora.app.MainActivity { *; }
+
+          # Keep annotations
+          -keepclassmembers,allowobfuscation class * {
+              @androidx.annotation.Keep <methods>;
+              @androidx.annotation.Keep <fields>;
+          }
 
           # JavaScript interfaces
           -keepclassmembers class * {
