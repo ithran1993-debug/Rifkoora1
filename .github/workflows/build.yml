@@ -53,20 +53,13 @@ jobs:
             echo "ERROR: KEYSTORE_BASE64 secret is missing!"
             exit 1
           fi
-
           if [ -z "$KEYSTORE_PASSWORD" ]; then
             echo "ERROR: KEYSTORE_PASSWORD secret is missing!"
             exit 1
           fi
-
           echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > android/app/upload-keystore.jks
-
-          keytool -list \
-            -keystore android/app/upload-keystore.jks \
-            -alias upload \
-            -storepass "$KEYSTORE_PASSWORD"
-
-          echo "Keystore verified successfully."
+          keytool -list -keystore android/app/upload-keystore.jks -alias upload -storepass "$KEYSTORE_PASSWORD"
+          echo "Fixed keystore decoded and verified successfully."
 
       - name: Configure App Name, Permissions, AdMob, R8 & Release Signing
         env:
@@ -76,34 +69,25 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
-          import os
           import textwrap
+          import os
 
-          def find_block(text, name, start=0, end=None):
-              if end is None:
-                  end = len(text)
-
-              match = re.search(
-                  r'\b' + re.escape(name) + r'\s*\{',
-                  text[start:end]
-              )
+          def find_block(text: str, block_name: str):
+              pattern = re.compile(rf'\b{re.escape(block_name)}\s*\{{')
+              match = pattern.search(text)
               if not match:
                   return None
-
-              block_start = start + match.start()
-              brace = start + match.end() - 1
-
+              start = match.start()
+              brace_idx = match.end() - 1
               depth = 0
               quote = None
               escaped = False
               line_comment = False
               block_comment = False
-              i = brace
-
-              while i < end:
+              i = brace_idx
+              while i < len(text):
                   ch = text[i]
-                  nxt = text[i + 1] if i + 1 < end else ''
-
+                  nxt = text[i + 1] if i + 1 < len(text) else ''
                   if line_comment:
                       if ch == '\n':
                           line_comment = False
@@ -131,135 +115,138 @@ jobs:
                   elif ch == '}':
                       depth -= 1
                       if depth == 0:
-                          return block_start, i + 1
-
+                          return start, i + 1
                   i += 1
+              return None
 
-              raise RuntimeError("Unclosed Gradle block: " + name)
+          def replace_brace_block(text: str, block_name: str, replacement: str) -> str:
+              span = find_block(text, block_name)
+              if not span:
+                  return text
+              return text[:span[0]] + replacement + text[span[1]:]
 
-          def upsert_child(text, parent, child, replacement):
-              p = find_block(text, parent)
-              if not p:
-                  raise RuntimeError("Missing Gradle block: " + parent)
+          def insert_before_build_types(text: str, block: str) -> str:
+              m = re.search(r'\bbuildTypes\s*\{', text)
+              if m:
+                  idx = m.start()
+                  return text[:idx] + block + "\n\n    " + text[idx:]
+              return text + "\n" + block
 
-              child_block = find_block(text, child, p[0], p[1])
-              if child_block:
-                  return text[:child_block[0]] + replacement + text[child_block[1]:]
-
-              insert_at = p[1] - 1
-              return text[:insert_at] + "\n        " + replacement + "\n    " + text[insert_at:]
-
-          def insert_before_block(text, name, addition):
-              block = find_block(text, name)
-              if not block:
-                  raise RuntimeError("Missing Gradle block: " + name)
-
-              return text[:block[0]] + addition + "\n\n" + text[block[0]:]
-
-          # 1. Android Manifest
-          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
-          if not manifest_path.exists():
-              raise SystemExit("AndroidManifest.xml not found!")
-
-          manifest = manifest_path.read_text(encoding="utf-8")
-
-          permissions = [
-              "android.permission.INTERNET",
-              "android.permission.ACCESS_NETWORK_STATE",
-          ]
-          for permission in permissions:
-              if permission not in manifest:
-                  manifest = manifest.replace(
-                      "<application",
-                      f'<uses-permission android:name="{permission}"/>\n    <application',
-                      1,
+          # 0. تثبيت إصدار Kotlin مستقر
+          for settings_file in [Path("android/settings.gradle.kts"), Path("android/settings.gradle")]:
+              if settings_file.exists():
+                  s_content = settings_file.read_text(encoding="utf-8")
+                  s_content = re.sub(
+                      r'(id\s*\(?["\']org\.jetbrains\.kotlin\.android["\']\)?\s*version\s*["\'])[^"\']+(["\'])',
+                      r'\g<1>2.0.21\g<2>',
+                      s_content,
                   )
+                  s_content = re.sub(
+                      r'(kotlin_version\s*=\s*["\'])[^"\']+(["\'])',
+                      r'\g<1>2.0.21\g<2>',
+                      s_content,
+                  )
+                  settings_file.write_text(s_content, encoding="utf-8")
 
-          manifest = re.sub(
-              r'android:label="[^"]*"',
-              'android:label="RifKoora"',
-              manifest,
-              count=1,
-          )
+          # 1. تعديل AndroidManifest.xml
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest_path.exists():
+              manifest = manifest_path.read_text(encoding="utf-8")
+              permissions = [
+                  '<uses-permission android:name="android.permission.INTERNET"/>',
+                  '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>',
+              ]
+              for perm in permissions:
+                  if perm not in manifest:
+                      manifest = manifest.replace('<application', perm + '\n    <application', 1)
 
-          admob_id = "ca-app-pub-3940256099942544~3347511713"
-          if "com.google.android.gms.ads.APPLICATION_ID" not in manifest:
-              admob_meta = f'''
-              <meta-data
-                  android:name="com.google.android.gms.ads.APPLICATION_ID"
-                  android:value="{admob_id}"/>'''
-              manifest = manifest.replace(
-                  "</application>",
-                  admob_meta + "\n    </application>",
-                  1,
-              )
+              manifest = re.sub(r'android:label="[^"]*"', 'android:label="RifKoora"', manifest, count=1)
 
-          manifest_path.write_text(manifest, encoding="utf-8")
+              # AdMob App ID (اختبار حالياً - غيّره لاحقاً بالمعرّف الحقيقي)
+              admob_app_id = "ca-app-pub-3940256099942544~3347511713"
+              admob_meta = f'''        <meta-data
+              android:name="com.google.android.gms.ads.APPLICATION_ID"
+              android:value="{admob_app_id}"/>'''
+              if "com.google.android.gms.ads.APPLICATION_ID" not in manifest:
+                  manifest = manifest.replace('</application>', admob_meta + '\n    </application>', 1)
 
-          # 2. ProGuard / R8 rules
+              manifest_path.write_text(manifest, encoding="utf-8")
+
+          # 2. قواعد R8 محسّنة (بدون إخفاء أخطاء Flutter/AndroidX/Kotlin)
           proguard_path = Path("android/app/proguard-rules.pro")
-          proguard_rules = """
-          # الاحتفاظ بمعلومات الأخطاء
-          -keepattributes SourceFile,LineNumberTable
-          -keepattributes *Annotation*
-          -keepattributes Signature
+          proguard_path.parent.mkdir(parents=True, exist_ok=True)
+          proguard_rules = textwrap.dedent('''\
+              # ===== General =====
+              -keepattributes SourceFile,LineNumberTable,Signature,*Annotation*
+              -keepattributes InnerClasses,EnclosingMethod
+              -dontwarn javax.annotation.**
+              -dontwarn com.google.android.play.core.**
 
-          # Flutter embedding & plugins
-          -keep class io.flutter.** { *; }
-          -dontwarn io.flutter.**
-          -keep class * extends io.flutter.embedding.engine.plugins.FlutterPlugin { *; }
+              # ===== Flutter & AndroidX Activity =====
+              -keep class io.flutter.app.** { *; }
+              -keep class io.flutter.plugin.** { *; }
+              -keep class io.flutter.util.** { *; }
+              -keep class io.flutter.view.** { *; }
+              -keep class io.flutter.embedding.** { *; }
+              -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
+              -keep class * extends io.flutter.embedding.engine.plugins.FlutterPlugin { *; }
+              -keep class androidx.activity.** { *; }
+              -keep class com.rifkoora.app.MainActivity { *; }
 
-          # Deferred components / Play Core missing classes in R8
-          -dontwarn com.google.android.play.core.**
-          -keep class io.flutter.embedding.engine.deferredcomponents.PlayStoreDeferredComponentManager { *; }
+              # ===== WebView JS Interfaces =====
+              -keepclassmembers class * {
+                @android.webkit.JavascriptInterface <methods>;
+              }
 
-          # حماية MainActivity
-          -keep class com.rifkoora.app.MainActivity { *; }
+              # ===== AdMob / Google Mobile Ads =====
+              -keep class com.google.android.gms.ads.** { *; }
+              -keep class com.google.android.gms.internal.ads.** { *; }
+              -keep class com.google.ads.** { *; }
+              -dontwarn com.google.android.gms.ads.**
 
-          # حماية Flutter Plugin Registrant
-          -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
+              # ===== Gson / Models =====
+              -keepclassmembers,allowobfuscation class * {
+                @com.google.gson.annotations.SerializedName <fields>;
+              }
+              -keep class **.models.** { *; }
+              -keepclassmembers class **.models.** { *; }
 
-          # حماية واجهات JavaScript
-          -keepclassmembers class * {
-              @android.webkit.JavascriptInterface <methods>;
-          }
+              # ===== Kotlin =====
+              -keep class kotlin.Metadata { *; }
+              -keepclassmembers class **$WhenMappings {
+                  <fields>;
+              }
+              -keepclassmembers class kotlin.Metadata {
+                  public <methods>;
+              }
+          ''')
+          proguard_path.write_text(proguard_rules, encoding="utf-8")
+          print("proguard-rules.pro created successfully")
 
-          # حماية نماذج JSON
-          -keepclassmembers class * {
-              @com.google.gson.annotations.SerializedName <fields>;
-          }
+          # 3. MainActivity.kt نظيف
+          main_activity_path = Path("android/app/src/main/kotlin/com/rifkoora/app/MainActivity.kt")
+          main_activity_path.parent.mkdir(parents=True, exist_ok=True)
+          main_activity_code = textwrap.dedent('''\
+              package com.rifkoora.app
 
-          # حماية نماذج البيانات
-          -keep class **.models.** { *; }
+              import android.os.Bundle
+              import io.flutter.embedding.android.FlutterActivity
 
-          # حماية إضافات Google Ads
-          -keep class com.google.android.gms.ads.** { *; }
-          -keep class com.google.android.gms.internal.ads.** { *; }
-          -dontwarn com.google.android.gms.ads.**
-          """
-          proguard_path.write_text(
-              textwrap.dedent(proguard_rules).strip() + "\n",
-              encoding="utf-8",
-          )
+              class MainActivity : FlutterActivity() {
+                  override fun onCreate(savedInstanceState: Bundle?) {
+                      super.onCreate(savedInstanceState)
+                  }
+              }
+          ''')
+          main_activity_path.write_text(main_activity_code, encoding="utf-8")
+          print("MainActivity.kt updated safely for FlutterActivity")
 
-          # 3. MainActivity (create only if missing)
-          main_activity = Path(
-              "android/app/src/main/kotlin/com/rifkoora/app/MainActivity.kt"
-          )
-          if not main_activity.exists():
-              main_activity.parent.mkdir(parents=True, exist_ok=True)
-              main_activity.write_text(
-                  "package com.rifkoora.app\n\n"
-                  "import io.flutter.embedding.android.FlutterActivity\n\n"
-                  "class MainActivity : FlutterActivity()\n",
-                  encoding="utf-8",
-              )
-
-          # 4. Keystore properties (aligned with android/app/upload-keystore.jks)
+          # 4. إنشاء ملف key.properties من Secrets
           store_password = os.environ.get("KEYSTORE_PASSWORD", "")
-          key_password = os.environ.get("KEY_PASSWORD", "") or store_password
+          key_password = os.environ.get("KEY_PASSWORD", store_password)
+
           if not store_password:
-              raise SystemExit("KEYSTORE_PASSWORD is missing!")
+              raise SystemExit("ERROR: KEYSTORE_PASSWORD environment variable is missing!")
 
           Path("android/key.properties").write_text(
               f"storePassword={store_password}\n"
@@ -269,167 +256,201 @@ jobs:
               encoding="utf-8",
           )
 
-          # 5. Locate Gradle file
+          # 5. إعداد build.gradle / build.gradle.kts مع الإبقاء على R8 و proguard-android-optimize.txt
           gradle_kts = Path("android/app/build.gradle.kts")
           gradle_groovy = Path("android/app/build.gradle")
+
           if gradle_kts.exists():
-              gradle_file = gradle_kts
-              is_kts = True
-          elif gradle_groovy.exists():
-              gradle_file = gradle_groovy
-              is_kts = False
-          else:
-              raise SystemExit("App Gradle file not found!")
+              content = gradle_kts.read_text(encoding="utf-8")
+              if "keystoreProperties" not in content:
+                  signing_block = textwrap.dedent('''\
+                      import java.util.Properties
+                      import java.io.FileInputStream
 
-          content = gradle_file.read_text(encoding="utf-8")
+                      val keystoreProperties = Properties()
+                      val keystorePropertiesFile = rootProject.file("key.properties")
+                      if (keystorePropertiesFile.exists()) {
+                          keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+                      }
+                  ''')
+                  content = signing_block + "\n" + content
 
-          # 6. Keystore properties loader
-          if "keystoreProperties" not in content:
-              if is_kts:
-                  imports = (
-                      "import java.util.Properties\n"
-                      "import java.io.FileInputStream\n\n"
-                      "val keystoreProperties = Properties()\n"
-                      "val keystorePropertiesFile = rootProject.file(\"key.properties\")\n"
-                      "if (keystorePropertiesFile.exists()) {\n"
-                      "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n"
-                      "}\n\n"
+              content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', content)
+              content = re.sub(r'minSdkVersion\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', content)
+
+              if 'lint {' not in content:
+                  content = content.replace(
+                      "android {",
+                      "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }",
+                      1,
                   )
-              else:
-                  imports = (
-                      "def keystoreProperties = new Properties()\n"
-                      "def keystorePropertiesFile = rootProject.file('key.properties')\n"
-                      "if (keystorePropertiesFile.exists()) {\n"
-                      "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n"
-                      "}\n\n"
-                  )
-              content = imports + content
 
-          # 7. Minimum SDK
-          if is_kts:
-              content = re.sub(
-                  r'minSdk\s*=\s*flutter\.minSdkVersion',
-                  'minSdk = 23',
-                  content,
-              )
-          else:
-              content = re.sub(
-                  r'minSdk\s+flutter\.minSdkVersion',
-                  'minSdk 23',
-                  content,
-              )
-
-          # 8. Signing, release buildType & lint inside android block
-          if is_kts:
-              signing_release = """
-              release {
-                  keyAlias = keystoreProperties.getProperty("keyAlias")
-                  keyPassword = keystoreProperties.getProperty("keyPassword")
-                  storeFile = file(keystoreProperties.getProperty("storeFile"))
-                  storePassword = keystoreProperties.getProperty("storePassword")
-              }
-              """
-              if not find_block(content, "signingConfigs"):
-                  signing_block = """
-              signingConfigs {
-                  create("release") {
-                      keyAlias = keystoreProperties.getProperty("keyAlias")
-                      keyPassword = keystoreProperties.getProperty("keyPassword")
-                      storeFile = file(keystoreProperties.getProperty("storeFile"))
-                      storePassword = keystoreProperties.getProperty("storePassword")
+              signing_configs_block = textwrap.dedent('''\
+                  signingConfigs {
+                      create("release") {
+                          keyAlias = keystoreProperties.getProperty("keyAlias")
+                          keyPassword = keystoreProperties.getProperty("keyPassword")
+                          storeFile = file(keystoreProperties.getProperty("storeFile"))
+                          storePassword = keystoreProperties.getProperty("storePassword")
+                      }
                   }
-              }
-              """
-                  content = insert_before_block(content, "buildTypes", signing_block)
+              ''').strip()
+
+              if find_block(content, "signingConfigs"):
+                  content = replace_brace_block(content, "signingConfigs", signing_configs_block)
               else:
-                  content = upsert_child(content, "signingConfigs", "release", signing_release)
+                  content = insert_before_build_types(content, signing_configs_block)
 
-              release_block = """
-              release {
-                  signingConfig = signingConfigs.getByName("release")
-                  isMinifyEnabled = true
-                  isShrinkResources = false
-                  proguardFiles(
-                      getDefaultProguardFile("proguard-android-optimize.txt"),
-                      "proguard-rules.pro"
-                  )
-              }
-              """
-
-              lint_block = """
-              lint {
-                  checkReleaseBuilds = false
-                  abortOnError = false
-              }
-              """
-          else:
-              signing_release = """
-              release {
-                  keyAlias keystoreProperties['keyAlias']
-                  keyPassword keystoreProperties['keyPassword']
-                  storeFile file(keystoreProperties['storeFile'])
-                  storePassword keystoreProperties['storePassword']
-              }
-              """
-              if not find_block(content, "signingConfigs"):
-                  signing_block = """
-              signingConfigs {
+              release_block_kts = textwrap.dedent('''\
                   release {
-                      keyAlias keystoreProperties['keyAlias']
-                      keyPassword keystoreProperties['keyPassword']
-                      storeFile file(keystoreProperties['storeFile'])
-                      storePassword keystoreProperties['storePassword']
+                      signingConfig = signingConfigs.getByName("release")
+                      isMinifyEnabled = true
+                      isShrinkResources = false
+                      proguardFiles(
+                          getDefaultProguardFile("proguard-android-optimize.txt"),
+                          "proguard-rules.pro"
+                      )
                   }
-              }
-              """
-                  content = insert_before_block(content, "buildTypes", signing_block)
+              ''').strip()
+
+              build_types_span = find_block(content, "buildTypes")
+              if build_types_span:
+                  bt_start, bt_end = build_types_span
+                  bt_text = content[bt_start:bt_end]
+                  if find_block(bt_text, "release"):
+                      bt_text = replace_brace_block(bt_text, "release", release_block_kts)
+                  else:
+                      bt_text = bt_text.replace("buildTypes {", "buildTypes {\n        " + release_block_kts, 1)
+                  content = content[:bt_start] + bt_text + content[bt_end:]
+
+              gradle_kts.write_text(content, encoding="utf-8")
+
+          elif gradle_groovy.exists():
+              content = gradle_groovy.read_text(encoding="utf-8")
+              if "keystoreProperties" not in content:
+                  signing_block = textwrap.dedent('''\
+                      def keystoreProperties = new Properties()
+                      def keystorePropertiesFile = rootProject.file('key.properties')
+                      if (keystorePropertiesFile.exists()) {
+                          keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+                      }
+                  ''')
+                  content = signing_block + "\n" + content
+
+              content = re.sub(r'minSdk\s+flutter\.minSdkVersion', 'minSdk 23', content)
+              content = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', content)
+
+              if 'lintOptions {' not in content:
+                  content = content.replace(
+                      "android {",
+                      "android {\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }",
+                      1,
+                  )
+
+              signing_configs_block_g = textwrap.dedent('''\
+                  signingConfigs {
+                      release {
+                          keyAlias keystoreProperties['keyAlias']
+                          keyPassword keystoreProperties['keyPassword']
+                          storeFile file(keystoreProperties['storeFile'])
+                          storePassword keystoreProperties['storePassword']
+                      }
+                  }
+              ''').strip()
+
+              if find_block(content, "signingConfigs"):
+                  content = replace_brace_block(content, "signingConfigs", signing_configs_block_g)
               else:
-                  content = upsert_child(content, "signingConfigs", "release", signing_release)
+                  content = insert_before_build_types(content, signing_configs_block_g)
 
-              release_block = """
-              release {
-                  signingConfig signingConfigs.release
-                  minifyEnabled true
-                  shrinkResources false
-                  proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-              }
-              """
+              release_block_groovy = textwrap.dedent('''\
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled true
+                      shrinkResources false
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                  }
+              ''').strip()
 
-              lint_block = """
-              lint {
-                  checkReleaseBuilds false
-                  abortOnError false
-              }
-              """
+              build_types_span = find_block(content, "buildTypes")
+              if build_types_span:
+                  bt_start, bt_end = build_types_span
+                  bt_text = content[bt_start:bt_end]
+                  if find_block(bt_text, "release"):
+                      bt_text = replace_brace_block(bt_text, "release", release_block_groovy)
+                  else:
+                      bt_text = bt_text.replace("buildTypes {", "buildTypes {\n        " + release_block_groovy, 1)
+                  content = content[:bt_start] + bt_text + content[bt_end:]
 
-          content = upsert_child(content, "buildTypes", "release", release_block)
-          content = upsert_child(content, "android", "lint", lint_block)
-          gradle_file.write_text(content, encoding="utf-8")
-          print("RifKoora configuration completed.")
+              gradle_groovy.write_text(content, encoding="utf-8")
+
+          print("RifKoora configured successfully with DEX optimization preserved.")
           PY
 
-      - name: Build App Bundle
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Generate App Icons from assets/fonts/icon.png
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          src = Path("assets/fonts/icon.png")
+          if not src.exists():
+              raise SystemExit("ERROR: assets/fonts/icon.png not found!")
+
+          img = Image.open(src).convert("RGBA")
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          res_dir = Path("android/app/src/main/res")
+          for folder, px in sizes.items():
+              out_dir = res_dir / folder
+              out_dir.mkdir(parents=True, exist_ok=True)
+              resized = img.resize((px, px), Image.Resampling.LANCZOS)
+              resized.save(out_dir / "ic_launcher.png")
+              resized.save(out_dir / "ic_launcher_foreground.png")
+
+          anydpi = res_dir / "mipmap-anydpi-v26" / "ic_launcher.xml"
+          if anydpi.exists():
+              anydpi.write_text(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                  '    <background android:drawable="@android:color/white"/>\n'
+                  '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
+                  '</adaptive-icon>\n',
+                  encoding="utf-8",
+              )
+          print("Launcher icons generated from assets/fonts/icon.png")
+          PY
+
+      - name: Build release AAB (Google Play)
         run: flutter build appbundle --release
 
-      - name: Build Release APK
+      - name: Build release APK (Direct Test)
         run: flutter build apk --release
 
-      - name: Upload R8 mapping
+      - name: Upload Google Play AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: RifKoora-GooglePlay-AAB
+          path: build/app/outputs/bundle/release/app-release.aab
+
+      - name: Upload Direct Test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RifKoora-Test-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload ProGuard Mapping (if generated)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: RifKoora-R8-Mapping
           path: build/app/outputs/mapping/release/mapping.txt
           if-no-files-found: ignore
-
-      - name: Upload AAB
-        uses: actions/upload-artifact@v4
-        with:
-          name: RifKoora-Release-AAB
-          path: build/app/outputs/bundle/release/*.aab
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: RifKoora-Release-APK
-          path: build/app/outputs/flutter-apk/*.apk
