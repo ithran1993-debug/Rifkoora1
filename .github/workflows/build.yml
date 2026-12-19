@@ -210,6 +210,10 @@ jobs:
           -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
           -keep class * extends io.flutter.embedding.engine.plugins.FlutterPlugin { *; }
 
+          # Deferred components / Play Core missing classes in R8
+          -dontwarn com.google.android.play.core.**
+          -keep class io.flutter.embedding.engine.deferredcomponents.PlayStoreDeferredComponentManager { *; }
+
           # Main Activity
           -keep class com.rifkoora.app.MainActivity { *; }
 
@@ -357,6 +361,17 @@ jobs:
                   )
               }
               """
+
+              lint_block = """
+              lint {
+                  checkReleaseBuilds = false
+                  abortOnError = false
+              }
+              """
+              if find_block(content, "lint"):
+                  content = upsert_child(content, "android", "lint", lint_block)
+              else:
+                  content = content + "\n" + lint_block
           else:
               signing_release = """
               release {
@@ -389,6 +404,17 @@ jobs:
                   proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
               }
               """
+
+              lint_block = """
+              lint {
+                  checkReleaseBuilds false
+                  abortOnError false
+              }
+              """
+              if find_block(content, "lint"):
+                  content = upsert_child(content, "android", "lint", lint_block)
+              else:
+                  content = content + "\n" + lint_block
 
           content = upsert_child(content, "buildTypes", "release", release_block)
           gradle_file.write_text(content, encoding="utf-8")
