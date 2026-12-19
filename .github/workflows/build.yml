@@ -199,48 +199,40 @@ jobs:
           # 2. ProGuard / R8 rules
           proguard_path = Path("android/app/proguard-rules.pro")
           proguard_rules = """
-          # RifKoora - R8 rules
-
-          -keepattributes Signature
-          -keepattributes *Annotation*
+          # الاحتفاظ بمعلومات الأخطاء
           -keepattributes SourceFile,LineNumberTable
+          -keepattributes *Annotation*
+          -keepattributes Signature
 
           # Flutter embedding & generated plugin registrant
           -keep class io.flutter.embedding.** { *; }
-          -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
           -keep class * extends io.flutter.embedding.engine.plugins.FlutterPlugin { *; }
 
           # Deferred components / Play Core missing classes in R8
           -dontwarn com.google.android.play.core.**
           -keep class io.flutter.embedding.engine.deferredcomponents.PlayStoreDeferredComponentManager { *; }
 
-          # Main Activity
+          # حماية MainActivity
           -keep class com.rifkoora.app.MainActivity { *; }
 
-          # Keep annotations
-          -keepclassmembers,allowobfuscation class * {
-              @androidx.annotation.Keep <methods>;
-              @androidx.annotation.Keep <fields>;
-          }
+          # حماية Flutter Plugin Registrant
+          -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
 
-          # JavaScript interfaces
+          # حماية واجهات JavaScript
           -keepclassmembers class * {
               @android.webkit.JavascriptInterface <methods>;
           }
 
-          # Gson serialized fields, if used
-          -keepclassmembers,allowobfuscation class * {
+          # حماية نماذج JSON
+          -keepclassmembers class * {
               @com.google.gson.annotations.SerializedName <fields>;
           }
 
-          # Native methods
-          -keepclasseswithmembernames class * {
-              native <methods>;
-          }
+          # حماية نماذج البيانات
+          -keep class **.models.** { *; }
 
-          # Google Mobile Ads / AdMob
+          # حماية إضافات Google Ads
           -keep class com.google.android.gms.ads.** { *; }
-          -keep class com.google.ads.** { *; }
           -dontwarn com.google.android.gms.ads.**
           """
           proguard_path.write_text(
