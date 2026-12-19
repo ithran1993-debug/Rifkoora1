@@ -392,6 +392,7 @@ jobs:
 
       - name: Generate App Icons from assets/fonts/icon.png
         run: |
+          python3 -m pip install --break-system-packages pillow
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image
