@@ -347,7 +347,7 @@ jobs:
                   isMinifyEnabled = true
                   isShrinkResources = false
                   proguardFiles(
-                      getDefaultProguardFile("proguard-android.txt"),
+                      getDefaultProguardFile("proguard-android-optimize.txt"),
                       "proguard-rules.pro"
                   )
               }
@@ -381,7 +381,7 @@ jobs:
                   signingConfig signingConfigs.release
                   minifyEnabled true
                   shrinkResources false
-                  proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+                  proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
               }
               """
 
