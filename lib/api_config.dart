@@ -13,6 +13,5 @@ class ApiConfig {
   // رابط النسخة الاحتياطية الآمنة (يسحب من قاعدة RIFKOORA_DB المحمية)
   static const String fallbackEndpoint = secureApiUrl;
 
-  static const Duration timeout =
-      Duration(seconds: 30);
+  static const Duration timeout = Duration(seconds: 30);
 }
