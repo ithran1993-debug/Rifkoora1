@@ -8,7 +8,7 @@ class MatchDetailsPage extends StatefulWidget {
   final String liveMinute;
   final String localTime;
   final List leagueStandings;
-  final Future Function() onLoadDetails;
+  final Future<void> Function() onLoadDetails;
 
   const MatchDetailsPage({
     super.key,
@@ -58,6 +58,36 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return const [];
   }
 
+  Map _extractLineupsSource(Map d, Map m) {
+    const keys = [
+      'lineups',
+      'predictedLineups',
+      'predicted_lineups',
+      'predicted',
+      'lineup',
+    ];
+    for (final key in keys) {
+      final val = d[key];
+      if (val is Map && val.isNotEmpty) return val;
+    }
+    for (final key in keys) {
+      final val = m[key];
+      if (val is Map && val.isNotEmpty) return val;
+    }
+    return const {};
+  }
+
+  bool _isPredictedLineup(Map d, Map m, Map lineups) {
+    if (lineups['isPredicted'] == true || lineups['predicted'] == true) {
+      return true;
+    }
+    if (d['predictedLineups'] is Map || d['predicted_lineups'] is Map) {
+      return d['lineups'] == null ||
+          (d['lineups'] is Map && (d['lineups'] as Map).isEmpty);
+    }
+    return m['predictedLineups'] is Map || m['predicted_lineups'] is Map;
+  }
+
   Map _extractTeamLineup(Map lineups, bool isHome) {
     final primaryKeys = isHome
         ? ['home', 'homeTeam', 'homeLineup', 'team1']
@@ -71,8 +101,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return const {};
   }
 
-  String _extractCoachName(Map teamData) {
-    final coach = teamData['coach'];
+  String _extractCoachName(Map teamData, Map lineups) {
+    final coach = teamData['coach'] ?? lineups['coach'];
     if (coach is Map) {
       return _pickFirstNonEmpty([coach['name'], coach['title']]);
     }
@@ -80,16 +110,18 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       teamData['coachName'],
       teamData['coach'],
       teamData['manager'],
+      lineups['coachName'],
     ]);
   }
 
-  String _extractCoachPhoto(Map teamData) {
-    final coach = teamData['coach'];
+  String _extractCoachPhoto(Map teamData, Map lineups) {
+    final coach = teamData['coach'] ?? lineups['coach'];
     if (coach is Map) {
       return _pickFirstNonEmpty(
           [coach['photo'], coach['image'], coach['avatar']]);
     }
-    return _pickFirstNonEmpty([teamData['coachPhoto']]);
+    return _pickFirstNonEmpty(
+        [teamData['coachPhoto'], lineups['coachPhoto']]);
   }
 
   @override
@@ -98,7 +130,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     _load();
   }
 
-  Future _load() async {
+  Future<void> _load() async {
     try {
       await widget.onLoadDetails();
     } catch (_) {}
@@ -543,9 +575,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         _pickFirstNonEmpty([m['commentator'], d['commentator']]);
     final refereeVal = _pickFirstNonEmpty([d['referee'], m['referee']]);
 
-        final items = [
-
-
+    final items = [
       {'label': '🏆 البطولة', 'value': leagueVal},
       if (roundVal.isNotEmpty) {'label': '📌 الجولة', 'value': roundVal},
       {'label': '📅 التاريخ', 'value': dateVal},
@@ -613,7 +643,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
 
   Widget _buildTacticalLineupView(Map d, bool isWide) {
     final m = _asMap(widget.match);
-    final lineups = _asMap(d['lineups']);
+    final lineups = _extractLineupsSource(d, m);
+    final isPredicted = _isPredictedLineup(d, m, lineups);
     final teamData = _extractTeamLineup(lineups, _selectedHomeLineup);
     final starters = _extractListByKeys(teamData, [
       'starters',
@@ -627,8 +658,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       'substitutes',
       'subs',
     ]).whereType().toList();
-    final coachName = _extractCoachName(teamData);
-    final coachPhoto = _extractCoachPhoto(teamData);
+    final coachName = _extractCoachName(teamData, lineups);
+    final coachPhoto = _extractCoachPhoto(teamData, lineups);
     final formation = _pickFirstNonEmpty([
       teamData['formation'],
       teamData['system'],
@@ -704,7 +735,28 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        if (isPredicted) ...[
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.center,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0EA5E9).withOpacity(0.15),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Text(
+                'تشكيلة متوقعة',
+                style: TextStyle(
+                  color: Color(0xFF0EA5E9),
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
         if (starters.isEmpty)
           Container(
             padding: const EdgeInsets.all(32),
@@ -916,7 +968,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       if (gk.first['id'] != null && p['id'] != null) {
         return p['id'] != gk.first['id'];
       }
-      return p != gk.first;
+      return !identical(p, gk.first);
     }).toList();
 
     if (parts.isNotEmpty && outfield.length >= 10) {
@@ -1150,7 +1202,12 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   Widget _buildH2HView(Map d, bool isWide) {
-    final h2h = _asList(d['h2h']).whereType().toList();
+    final h2h = _extractListByKeys(d, [
+      'h2h',
+      'headToHead',
+      'head_to_head',
+      'previousMatches',
+    ]).whereType().toList();
     if (h2h.isEmpty) {
       return const Center(
         child: Text('لا تتوفر سجلات مواجهات سابقة حالياً.',
