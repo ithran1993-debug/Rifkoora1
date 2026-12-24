@@ -233,7 +233,7 @@ class MatchService {
     String path,
     Map<String, String> query,
   ) async {
-    final base = Uri.parse(ApiConfig.baseUrl);
+    final base = Uri.parse(ApiConfig.secureApiUrl);
     final uri = base.replace(
       path: '${base.path.replaceAll(RegExp(r'/+$'), '')}$path',
       queryParameters: query,
