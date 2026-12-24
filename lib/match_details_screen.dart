@@ -127,11 +127,16 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   }
 
   void _initFutures() {
-    _eventsFuture = widget.onLoadEvents?.call() ?? Future.value(const []);
-    _lineupsFuture = widget.onLoadLineups?.call() ?? Future.value(const {});
-    _statsFuture = widget.onLoadStatistics?.call() ?? Future.value(const []);
-    _h2hFuture = widget.onLoadHeadToHead?.call() ?? Future.value(const []);
-    _standingsFuture = widget.onLoadStandings?.call() ?? Future.value(const []);
+    _eventsFuture =
+        widget.onLoadEvents?.call() ?? Future.value(const <MatchEventItem>[]);
+    _lineupsFuture = widget.onLoadLineups?.call() ??
+        Future.value(const <String, MatchLineupData>{});
+    _statsFuture = widget.onLoadStatistics?.call() ??
+        Future.value(const <MatchStatItem>[]);
+    _h2hFuture = widget.onLoadHeadToHead?.call() ??
+        Future.value(const <HeadToHeadItem>[]);
+    _standingsFuture = widget.onLoadStandings?.call() ??
+        Future.value(const <StandingRowItem>[]);
   }
 
   Future<void> _refreshAll() async {
@@ -164,7 +169,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    final Color bgColor = isDark ? const Color(0xFF0D1117) : const Color(0xFFF5F7FA);
+    final Color bgColor =
+        isDark ? const Color(0xFF0D1117) : const Color(0xFFF5F7FA);
     final Color cardColor = isDark ? const Color(0xFF161B22) : Colors.white;
     final Color mutedColor = theme.colorScheme.onSurfaceVariant;
 
@@ -191,14 +197,16 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
             SliverAppBar(
               pinned: true,
               elevation: 0,
-              backgroundColor: isDark ? const Color(0xFF0F141A) : Colors.white,
+              backgroundColor:
+                  isDark ? const Color(0xFF0F141A) : Colors.white,
               foregroundColor: isDark ? Colors.white : Colors.black87,
               centerTitle: true,
               title: Text(
                 FootballTranslations.league(match.leagueName),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               leading: IconButton(
                 icon: _isRefreshing
@@ -284,7 +292,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                       tabAlignment: TabAlignment.start,
                       indicatorWeight: 3,
                       indicatorColor: const Color(0xFF0A84FF),
-                      labelColor: isDark ? Colors.white : const Color(0xFF0A84FF),
+                      labelColor:
+                          isDark ? Colors.white : const Color(0xFF0A84FF),
                       unselectedLabelColor: mutedColor,
                       tabs: _tabs.map((t) => Tab(text: t)).toList(),
                     ),
@@ -303,7 +312,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                 future: _lineupsFuture,
                 cardColor: cardColor,
                 selectedIndex: _selectedLineupTeamIndex,
-                onSelectTeam: (i) => setState(() => _selectedLineupTeamIndex = i),
+                onSelectTeam: (i) =>
+                    setState(() => _selectedLineupTeamIndex = i),
               ),
               _StatsTab(future: _statsFuture, cardColor: cardColor),
               _HeadToHeadTab(future: _h2hFuture, cardColor: cardColor),
@@ -367,7 +377,8 @@ class _EventsTab extends StatelessWidget {
         }
         final items = snapshot.data ?? const [];
         if (items.isEmpty) {
-          return const _EmptyState(text: 'لا توجد أحداث مسجلة لهذه المباراة حتى الآن.');
+          return const _EmptyState(
+              text: 'لا توجد أحداث مسجلة لهذه المباراة حتى الآن.');
         }
         return ListView.separated(
           padding: const EdgeInsets.all(16),
@@ -406,7 +417,9 @@ class _EventsTab extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(e.player, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text(e.player,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w700)),
                         if (e.detail != null && e.detail!.isNotEmpty)
                           Text(e.detail!, style: const TextStyle(fontSize: 12)),
                       ],
@@ -441,7 +454,11 @@ class _DetailsTab extends StatelessWidget {
         '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 
     final rows = [
-      ('البطولة', FootballTranslations.league(match.leagueName), Icons.emoji_events_outlined),
+      (
+        'البطولة',
+        FootballTranslations.league(match.leagueName),
+        Icons.emoji_events_outlined
+      ),
       ('التاريخ', dateStr, Icons.calendar_today_outlined),
       ('التوقيت', timeStr, Icons.schedule),
       ('الملعب', _orDefault(match.stadium), Icons.stadium_outlined),
@@ -467,7 +484,8 @@ class _DetailsTab extends StatelessWidget {
                     title: Text(label, style: const TextStyle(fontSize: 14)),
                     trailing: Text(
                       value,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                   ),
                   if (i < rows.length - 1) const Divider(height: 1),
@@ -542,7 +560,7 @@ class _LineupsTab extends StatelessWidget {
                 child: Center(child: CircularProgressIndicator()),
               );
             }
-            final data = snapshot.data ?? const {};
+            final data = snapshot.data ?? const <String, MatchLineupData>{};
             final key = selectedIndex == 0 ? 'home' : 'away';
             final lineup = data[key];
             if (lineup == null || lineup.startXI.isEmpty) {
@@ -650,7 +668,8 @@ class _StatsTab extends StatelessWidget {
         }
         final stats = snapshot.data ?? const [];
         if (stats.isEmpty) {
-          return const _EmptyState(text: 'لا تتوفر إحصائيات لهذه المباراة حالياً.');
+          return const _EmptyState(
+              text: 'لا تتوفر إحصائيات لهذه المباراة حالياً.');
         }
         return ListView.separated(
           padding: const EdgeInsets.all(16),
@@ -669,9 +688,11 @@ class _StatsTab extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(s.homeValue, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text(s.homeValue,
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       Text(s.label, style: const TextStyle(fontSize: 13)),
-                      Text(s.awayValue, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text(s.awayValue,
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -706,7 +727,8 @@ class _HeadToHeadTab extends StatelessWidget {
         }
         final items = snapshot.data ?? const [];
         if (items.isEmpty) {
-          return const _EmptyState(text: 'لا تتوفر سجلات مواجهات سابقة حالياً.');
+          return const _EmptyState(
+              text: 'لا تتوفر سجلات مواجهات سابقة حالياً.');
         }
         return ListView.separated(
           padding: const EdgeInsets.all(16),
@@ -777,13 +799,15 @@ class _StandingsTab extends StatelessWidget {
                 children: [
                   SizedBox(
                     width: 28,
-                    child: Text('${r.rank}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    child: Text('${r.rank}',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
                   ),
                   Expanded(
                     child: Text(
                       FootballTranslations.team(r.teamName),
                       style: TextStyle(
-                        fontWeight: r.isHighlighted ? FontWeight.bold : FontWeight.w500,
+                        fontWeight:
+                            r.isHighlighted ? FontWeight.bold : FontWeight.w500,
                         color: r.isHighlighted ? const Color(0xFF0A84FF) : null,
                       ),
                     ),
