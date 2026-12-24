@@ -11,6 +11,7 @@ class MatchCard extends StatelessWidget {
   final String awayScore;
   final bool isLive;
   final String status;
+  final VoidCallback? onTap;
 
   const MatchCard({
     super.key,
@@ -24,13 +25,14 @@ class MatchCard extends StatelessWidget {
     required this.awayScore,
     this.isLive = false,
     this.status = '',
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
+    final cardContent = Container(
       margin: const EdgeInsets.symmetric(
         horizontal: 12,
         vertical: 6,
@@ -60,6 +62,8 @@ class MatchCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   competition,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -101,6 +105,7 @@ class MatchCard extends StatelessWidget {
                 children: [
                   Text(
                     '$homeScore - $awayScore',
+                    textDirection: TextDirection.ltr,
                     style: const TextStyle(
                       fontSize: 23,
                       fontWeight: FontWeight.bold,
@@ -153,6 +158,19 @@ class MatchCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+
+    if (onTap == null) {
+      return cardContent;
+    }
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: cardContent,
       ),
     );
   }
