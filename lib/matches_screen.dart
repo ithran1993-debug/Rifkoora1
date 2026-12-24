@@ -174,7 +174,16 @@ class _MatchesScreenState extends State<MatchesScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => MatchDetailsScreen(match: match),
+        builder: (context) => MatchDetailsScreen(
+          match: match,
+          onLoadEvents: () => _matchService.fetchMatchEvents(match.id),
+          onLoadLineups: () => _matchService.fetchMatchLineups(match.id),
+          onLoadStatistics: () => _matchService.fetchMatchStatistics(match.id),
+          onLoadHeadToHead: () => _matchService.fetchHeadToHead(
+            match.homeTeamId,
+            match.awayTeamId,
+          ),
+        ),
       ),
     );
   }
