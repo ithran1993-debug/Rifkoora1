@@ -182,7 +182,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
 
     final Color statusBg = match.isLive
         ? const Color(0xFF3A1215)
-        : theme.colorScheme.primary.withOpacity(0.12);
+        : theme.colorScheme.primary.withValues(alpha: 0.12);
 
     final Color statusFg = match.isLive
         ? const Color(0xFFFF5A5F)
@@ -791,7 +791,7 @@ class _StandingsTab extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
                 color: r.isHighlighted
-                    ? const Color(0xFF0A84FF).withOpacity(0.12)
+                    ? const Color(0xFF0A84FF).withValues(alpha: 0.12)
                     : cardColor,
                 borderRadius: BorderRadius.circular(12),
               ),
