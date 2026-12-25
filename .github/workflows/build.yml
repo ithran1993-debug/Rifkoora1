@@ -522,7 +522,15 @@ jobs:
         run: flutter analyze || true
 
       - name: Build release AAB (Google Play)
-        run: flutter build appbundle --release --stacktrace
+        run: |
+          set -o pipefail
+          flutter build appbundle --release --no-pub 2>&1 | tee build_aab.log
+          EXIT_CODE=${PIPESTATUS[0]}
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "=== LAST 80 LINES OF AAB BUILD ==="
+            tail -n 80 build_aab.log || true
+            exit $EXIT_CODE
+          fi
 
       - name: Build release APK (Direct Test)
         run: flutter build apk --release
