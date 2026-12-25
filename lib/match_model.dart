@@ -54,9 +54,9 @@ class FootballMatch {
 
   // قراءة البيانات القادمة من Cloudflare Worker و app_data.json
   factory FootballMatch.fromWorkerJson(Map<String, dynamic> json) {
-    final leagueStr = _toString(json['league'] ?? json['leagueName']);
-    final rawDate = _toString(json['timestamp'] ?? json['date']);
-    final minuteStr = _toString(json['minute']);
+    final leagueStr = _toString(json['league'] ?? json['leagueName']).trim();
+    final rawDate = _toString(json['timestamp'] ?? json['date']).trim();
+    final minuteStr = _toString(json['minute']).trim();
     final parsedElapsed = int.tryParse(
       minuteStr.replaceAll(RegExp(r'[^0-9]'), ''),
     );
@@ -66,6 +66,9 @@ class FootballMatch {
         : const <String, dynamic>{};
     final awayMap = json['away'] is Map
         ? Map<String, dynamic>.from(json['away'])
+        : const <String, dynamic>{};
+    final scoreMap = json['score'] is Map
+        ? Map<String, dynamic>.from(json['score'])
         : const <String, dynamic>{};
 
     final homeId = _nullableInt(
@@ -82,29 +85,44 @@ class FootballMatch {
         ? _toString(awayMap['name'])
         : _toString(json['away'] ?? json['awayTeam']);
 
+    final rawStatus = _toString(
+      json['status'] ?? json['statusShort'] ?? json['state'],
+    ).trim();
+    final normalizedStatus = _normalizeStatus(rawStatus);
+
     return FootballMatch(
-      id: _toInt(json['id']),
+      id: _toInt(json['id'] ?? json['fixtureId']),
       leagueId: _mapLeagueId(leagueStr),
       homeTeamId: homeId,
       awayTeamId: awayId,
       leagueName: leagueStr,
-      leagueCountry: '',
-      homeTeam: homeName,
-      awayTeam: awayName,
-      homeLogo: _toString(json['homeLogo'] ?? homeMap['logo']),
-      awayLogo: _toString(json['awayLogo'] ?? awayMap['logo']),
-      homeScore: _nullableInt(json['scoreHome'] ?? json['homeScore']),
-      awayScore: _nullableInt(json['scoreAway'] ?? json['awayScore']),
+      leagueCountry: _toString(json['country']).trim(),
+      homeTeam: homeName.trim(),
+      awayTeam: awayName.trim(),
+      homeLogo: _toString(json['homeLogo'] ?? homeMap['logo']).trim(),
+      awayLogo: _toString(json['awayLogo'] ?? awayMap['logo']).trim(),
+      homeScore: _nullableInt(
+        json['scoreHome'] ??
+            json['homeScore'] ??
+            json['goalsHome'] ??
+            json['home_goals'] ??
+            scoreMap['home'],
+      ),
+      awayScore: _nullableInt(
+        json['scoreAway'] ??
+            json['awayScore'] ??
+            json['goalsAway'] ??
+            json['away_goals'] ??
+            scoreMap['away'],
+      ),
       date: DateTime.tryParse(rawDate) ?? DateTime.now(),
-      status: _toString(json['status']).isEmpty
-          ? 'NS'
-          : _toString(json['status']),
-      statusLong: _toString(json['statusLong']),
+      status: normalizedStatus,
+      statusLong: _toString(json['statusLong'] ?? json['statusText']).trim(),
       elapsed: parsedElapsed ?? _nullableInt(json['elapsed']),
-      stadium: _toString(json['stadium']),
-      referee: _toString(json['referee']),
-      channel: _toString(json['channel']),
-      commentator: _toString(json['commentator']),
+      stadium: _toString(json['stadium'] ?? json['venue']).trim(),
+      referee: _toString(json['referee']).trim(),
+      channel: _toString(json['channel']).trim(),
+      commentator: _toString(json['commentator']).trim(),
     );
   }
 
@@ -143,6 +161,8 @@ class FootballMatch {
         ? Map<String, dynamic>.from(fixture['status'])
         : <String, dynamic>{};
 
+    final rawStatus = _toString(statusData['short']).trim();
+
     return FootballMatch(
       id: _toInt(fixture['id']),
       leagueId: _toInt(league['id']),
@@ -156,16 +176,28 @@ class FootballMatch {
       awayLogo: _toString(away['logo']),
       homeScore: _nullableInt(goals['home']),
       awayScore: _nullableInt(goals['away']),
-      date: DateTime.tryParse(
-            _toString(fixture['date']),
-          ) ??
-          DateTime.now(),
-      status: _toString(statusData['short']),
+      date: DateTime.tryParse(_toString(fixture['date'])) ?? DateTime.now(),
+      status: _normalizeStatus(rawStatus),
       statusLong: _toString(statusData['long']),
       elapsed: _nullableInt(statusData['elapsed']),
       stadium: _toString(venue['name']),
       referee: _toString(fixture['referee']),
     );
+  }
+
+  static String _normalizeStatus(String raw) {
+    final s = raw.trim().toUpperCase();
+    if (s.isEmpty) return 'NS';
+    if (s == 'انتهت' || s == 'ENDED' || s == 'FINISHED' || s == 'FINAL' || s == 'FULL_TIME') {
+      return 'FT';
+    }
+    if (s == 'مباشر' || s == 'IN_PLAY' || s == 'LIVE_MATCH') {
+      return 'LIVE';
+    }
+    if (s == 'استراحة' || s == 'HALF_TIME') {
+      return 'HT';
+    }
+    return s;
   }
 
   static int _mapLeagueId(String leagueName) {
@@ -187,7 +219,8 @@ class FootballMatch {
       'ET',
       'P',
       'LIVE',
-    ].contains(status);
+      'IN_PLAY',
+    ].contains(status.trim().toUpperCase());
   }
 
   bool get isFinished {
@@ -195,7 +228,10 @@ class FootballMatch {
       'FT',
       'AET',
       'PEN',
-    ].contains(status);
+      'ENDED',
+      'FINISHED',
+      'FINAL',
+    ].contains(status.trim().toUpperCase());
   }
 
   static int _toInt(dynamic value) {
@@ -206,7 +242,7 @@ class FootballMatch {
   static int? _nullableInt(dynamic value) {
     if (value == null) return null;
     if (value is int) return value;
-    return int.tryParse(value.toString());
+    return int.tryParse(value.toString().trim());
   }
 
   static String _toString(dynamic value) {
