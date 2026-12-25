@@ -132,66 +132,6 @@ jobs:
                   return text[:idx] + block + "\n\n    " + text[idx:]
               return text + "\n" + block
 
-          def insert_after_header_kts(text: str, block: str) -> str:
-              if "keystoreProperties" in text:
-                  return text
-              lines = text.splitlines(keepends=True)
-              insert_at = 0
-              i = 0
-              while i < len(lines):
-                  s = lines[i].strip()
-                  if not s or s.startswith("//"):
-                      i += 1
-                      continue
-                  if s.startswith("/*"):
-                      while i < len(lines) and "*/" not in lines[i]:
-                          i += 1
-                      i += 1
-                      continue
-                  if s.startswith("plugins {"):
-                      depth = 0
-                      while i < len(lines):
-                          depth += lines[i].count("{") - lines[i].count("}")
-                          i += 1
-                          if depth <= 0:
-                              break
-                      insert_at = i
-                      continue
-                  break
-              return "".join(lines[:insert_at]) + "\n" + block + "\n" + "".join(lines[insert_at:])
-
-          def insert_after_header_groovy(text: str, block: str) -> str:
-              if "keystoreProperties" in text:
-                  return text
-              lines = text.splitlines(keepends=True)
-              insert_at = 0
-              i = 0
-              while i < len(lines):
-                  s = lines[i].strip()
-                  if not s or s.startswith("//"):
-                      i += 1
-                      continue
-                  if s.startswith("/*"):
-                      while i < len(lines) and "*/" not in lines[i]:
-                          i += 1
-                      i += 1
-                      continue
-                  if s.startswith("plugins {") or s.startswith("buildscript {"):
-                      depth = 0
-                      while i < len(lines):
-                          depth += lines[i].count("{") - lines[i].count("}")
-                          i += 1
-                          if depth <= 0:
-                              break
-                      insert_at = i
-                      continue
-                  if s.startswith("apply plugin:") or s.startswith("apply from:"):
-                      i += 1
-                      insert_at = i
-                      continue
-                  break
-              return "".join(lines[:insert_at]) + "\n" + block + "\n" + "".join(lines[insert_at:])
-
           # 0. تثبيت إصدار Kotlin مستقر
           for settings_file in [Path("android/settings.gradle.kts"), Path("android/settings.gradle")]:
               if settings_file.exists():
@@ -361,7 +301,7 @@ jobs:
                           keystoreProperties.load(FileInputStream(keystorePropertiesFile))
                       }
                   ''')
-                  content = insert_after_header_kts(content, signing_block)
+                  content = signing_block + "\n" + content
 
               content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', content)
               content = re.sub(r'minSdkVersion\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', content)
@@ -423,7 +363,7 @@ jobs:
                           keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
                       }
                   ''')
-                  content = insert_after_header_groovy(content, signing_block)
+                  content = signing_block + "\n" + content
 
               content = re.sub(r'minSdk\s+flutter\.minSdkVersion', 'minSdk 23', content)
               content = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', content)
@@ -518,19 +458,8 @@ jobs:
           print("Launcher icons generated from assets/fonts/icon.png")
           PY
 
-      - name: Analyze Dart code
-        run: flutter analyze || true
-
       - name: Build release AAB (Google Play)
-        run: |
-          set -o pipefail
-          flutter build appbundle --release --no-pub 2>&1 | tee build_aab.log
-          EXIT_CODE=${PIPESTATUS[0]}
-          if [ $EXIT_CODE -ne 0 ]; then
-            echo "=== LAST 80 LINES OF AAB BUILD ==="
-            tail -n 80 build_aab.log || true
-            exit $EXIT_CODE
-          fi
+        run: flutter build appbundle --release
 
       - name: Build release APK (Direct Test)
         run: flutter build apk --release
