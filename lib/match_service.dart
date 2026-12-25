@@ -64,7 +64,8 @@ class MatchService {
     }
 
     final json = Map<String, dynamic>.from(decoded);
-    final data = _extractList(json, const ['response', 'matches', 'data', 'items']);
+    final data =
+        _extractList(json, const ['response', 'matches', 'data', 'items']);
     if (data == null) {
       throw Exception('لم يتم العثور على قائمة المباريات في استجابة السيرفر.');
     }
@@ -114,7 +115,8 @@ class MatchService {
 
   Future<List<MatchEventItem>> fetchMatchEvents(int fixtureId) async {
     try {
-      final json = await _getJsonMap('/fixtures/events', {'fixture': '$fixtureId'});
+      final json =
+          await _getJsonMap('/fixtures/events', {'fixture': '$fixtureId'});
       final raw = json['events'] ?? json['response'] ?? json['data'];
       return _parseEvents(raw);
     } catch (e) {
@@ -125,7 +127,8 @@ class MatchService {
 
   Future> fetchMatchLineups(int fixtureId) async {
     try {
-      final json = await _getJsonMap('/fixtures/lineups', {'fixture': '$fixtureId'});
+      final json =
+          await _getJsonMap('/fixtures/lineups', {'fixture': '$fixtureId'});
       final raw = json['lineups'] ?? json['response'] ?? json['data'];
       return _parseLineups(raw);
     } catch (e) {
@@ -136,7 +139,8 @@ class MatchService {
 
   Future<List<MatchStatItem>> fetchMatchStatistics(int fixtureId) async {
     try {
-      final json = await _getJsonMap('/fixtures/statistics', {'fixture': '$fixtureId'});
+      final json =
+          await _getJsonMap('/fixtures/statistics', {'fixture': '$fixtureId'});
       final raw = json['statistics'] ?? json['response'] ?? json['data'];
       return _parseStatistics(raw);
     } catch (e) {
@@ -145,12 +149,16 @@ class MatchService {
     }
   }
 
-  Future<List<HeadToHeadItem>> fetchHeadToHead(int homeTeamId, int awayTeamId) async {
+  Future<List<HeadToHeadItem>> fetchHeadToHead(
+    int homeTeamId,
+    int awayTeamId,
+  ) async {
     try {
       final json = await _getJsonMap('/fixtures/headtohead', {
         'h2h': '$homeTeamId-$awayTeamId',
       });
-      final raw = json['headtohead'] ?? json['response'] ?? json['h2h'] ?? json['data'];
+      final raw =
+          json['headtohead'] ?? json['response'] ?? json['h2h'] ?? json['data'];
       return _parseHeadToHead(raw);
     } catch (e) {
       debugPrint('FETCH H2H ERROR: $e');
@@ -176,7 +184,9 @@ class MatchService {
 
           final id = (playerMap['id'] ?? '').toString().trim();
           final name = (playerMap['name'] ?? '').toString().trim();
-          final pos = (playerMap['pos'] ?? playerMap['position'] ?? '').toString().trim();
+          final pos = (playerMap['pos'] ?? playerMap['position'] ?? '')
+              .toString()
+              .trim();
           final number = (playerMap['number'] ?? '').toString().trim();
 
           if (name.isNotEmpty) {
@@ -207,7 +217,10 @@ class MatchService {
 
     final list = rawLineups is List
         ? rawLineups
-        : (rawLineups is Map ? _extractList(Map<String, dynamic>.from(rawLineups), const ['response', 'lineups', 'data']) : null);
+        : (rawLineups is Map
+            ? _extractList(Map<String, dynamic>.from(rawLineups),
+                const ['response', 'lineups', 'data'])
+            : null);
 
     if (list == null || list.isEmpty) return const {};
     for (var i = 0; i < list.length && i < 2; i++) {
@@ -219,15 +232,26 @@ class MatchService {
   List<MatchEventItem> _parseEvents(dynamic rawEvents) {
     final list = rawEvents is List
         ? rawEvents
-        : (rawEvents is Map ? _extractList(Map<String, dynamic>.from(rawEvents), const ['response', 'events', 'data']) : null);
+        : (rawEvents is Map
+            ? _extractList(Map<String, dynamic>.from(rawEvents),
+                const ['response', 'events', 'data'])
+            : null);
     if (list == null) return const [];
 
     return list.whereType().map((raw) {
       final m = Map<String, dynamic>.from(raw);
-      final time = m['time'] is Map ? Map<String, dynamic>.from(m['time']) : const <String, dynamic>{};
-      final team = m['team'] is Map ? Map<String, dynamic>.from(m['team']) : const <String, dynamic>{};
-      final player = m['player'] is Map ? Map<String, dynamic>.from(m['player']) : const <String, dynamic>{};
-      final assist = m['assist'] is Map ? Map<String, dynamic>.from(m['assist']) : const <String, dynamic>{};
+      final time = m['time'] is Map
+          ? Map<String, dynamic>.from(m['time'])
+          : const <String, dynamic>{};
+      final team = m['team'] is Map
+          ? Map<String, dynamic>.from(m['team'])
+          : const <String, dynamic>{};
+      final player = m['player'] is Map
+          ? Map<String, dynamic>.from(m['player'])
+          : const <String, dynamic>{};
+      final assist = m['assist'] is Map
+          ? Map<String, dynamic>.from(m['assist'])
+          : const <String, dynamic>{};
 
       final typeRaw = (m['type'] ?? '').toString().toLowerCase();
       final detailRaw = (m['detail'] ?? '').toString();
@@ -240,19 +264,26 @@ class MatchService {
         mappedType = 'card_red';
       }
 
-      final elapsed = time['elapsed']?.toString() ?? m['minute']?.toString() ?? '';
+      final elapsed =
+          time['elapsed']?.toString() ?? m['minute']?.toString() ?? '';
       final extra = time['extra']?.toString();
-      final minute = (extra != null && extra.isNotEmpty) ? '$elapsed+$extra' : elapsed;
+      final minute =
+          (extra != null && extra.isNotEmpty) ? '$elapsed+$extra' : elapsed;
 
-      final playerName = (player['name'] ?? m['playerName'] ?? '').toString().trim();
+      final playerName =
+          (player['name'] ?? m['playerName'] ?? '').toString().trim();
       final playerId = (player['id'] ?? '').toString().trim();
 
       return MatchEventItem(
         minute: minute,
         type: mappedType,
-        player: playerName.isNotEmpty ? playerName : (playerId.isNotEmpty ? 'لاعب #$playerId' : 'لاعب'),
-        detail: assist['name']?.toString() ?? (detailRaw.isNotEmpty ? detailRaw : null),
-        isHome: m['isHome'] == true || (team['id'] != null && team['id'] == m['homeTeamId']),
+        player: playerName.isNotEmpty
+            ? playerName
+            : (playerId.isNotEmpty ? 'لاعب #$playerId' : 'لاعب'),
+        detail: assist['name']?.toString() ??
+            (detailRaw.isNotEmpty ? detailRaw : null),
+        isHome: m['isHome'] == true ||
+            (team['id'] != null && team['id'] == m['homeTeamId']),
       );
     }).toList();
   }
@@ -260,7 +291,10 @@ class MatchService {
   List<MatchStatItem> _parseStatistics(dynamic rawStats) {
     final list = rawStats is List
         ? rawStats
-        : (rawStats is Map ? _extractList(Map<String, dynamic>.from(rawStats), const ['response', 'statistics', 'data']) : null);
+        : (rawStats is Map
+            ? _extractList(Map<String, dynamic>.from(rawStats),
+                const ['response', 'statistics', 'data'])
+            : null);
     if (list == null || list.length < 2) return const [];
 
     final homeStats = _statsMap(list[0]);
@@ -287,20 +321,35 @@ class MatchService {
   List<HeadToHeadItem> _parseHeadToHead(dynamic rawH2H) {
     final list = rawH2H is List
         ? rawH2H
-        : (rawH2H is Map ? _extractList(Map<String, dynamic>.from(rawH2H), const ['response', 'h2h', 'data']) : null);
+        : (rawH2H is Map
+            ? _extractList(Map<String, dynamic>.from(rawH2H),
+                const ['response', 'h2h', 'data'])
+            : null);
     if (list == null) return const [];
 
     return list.whereType().map((raw) {
       final m = Map<String, dynamic>.from(raw);
-      final fixture = m['fixture'] is Map ? Map<String, dynamic>.from(m['fixture']) : const <String, dynamic>{};
-      final league = m['league'] is Map ? Map<String, dynamic>.from(m['league']) : const <String, dynamic>{};
-      final teams = m['teams'] is Map ? Map<String, dynamic>.from(m['teams']) : const <String, dynamic>{};
-      final goals = m['goals'] is Map ? Map<String, dynamic>.from(m['goals']) : const <String, dynamic>{};
+      final fixture = m['fixture'] is Map
+          ? Map<String, dynamic>.from(m['fixture'])
+          : const <String, dynamic>{};
+      final league = m['league'] is Map
+          ? Map<String, dynamic>.from(m['league'])
+          : const <String, dynamic>{};
+      final teams = m['teams'] is Map
+          ? Map<String, dynamic>.from(m['teams'])
+          : const <String, dynamic>{};
+      final goals = m['goals'] is Map
+          ? Map<String, dynamic>.from(m['goals'])
+          : const <String, dynamic>{};
 
-      final date = (fixture['date'] ?? m['date'] ?? '').toString().split('T').first;
-      final home = (teams['home']?['name'] ?? m['homeTeam'] ?? '').toString();
-      final away = (teams['away']?['name'] ?? m['awayTeam'] ?? '').toString();
-      final score = m['score']?.toString() ?? '${goals['home'] ?? '-'} - ${goals['away'] ?? '-'}';
+      final date =
+          (fixture['date'] ?? m['date'] ?? '').toString().split('T').first;
+      final home =
+          (teams['home']?['name'] ?? m['homeTeam'] ?? '').toString();
+      final away =
+          (teams['away']?['name'] ?? m['awayTeam'] ?? '').toString();
+      final score = m['score']?.toString() ??
+          '${goals['home'] ?? '-'} - ${goals['away'] ?? '-'}';
 
       return HeadToHeadItem(
         date: date,
