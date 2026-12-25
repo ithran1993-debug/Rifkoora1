@@ -61,15 +61,38 @@ class FootballMatch {
       minuteStr.replaceAll(RegExp(r'[^0-9]'), ''),
     );
 
+    final homeMap = json['home'] is Map
+        ? Map<String, dynamic>.from(json['home'])
+        : const <String, dynamic>{};
+    final awayMap = json['away'] is Map
+        ? Map<String, dynamic>.from(json['away'])
+        : const <String, dynamic>{};
+
+    final homeId = _nullableInt(
+      json['homeTeamId'] ?? json['homeId'] ?? homeMap['id'],
+    );
+    final awayId = _nullableInt(
+      json['awayTeamId'] ?? json['awayId'] ?? awayMap['id'],
+    );
+
+    final homeName = homeMap.isNotEmpty
+        ? _toString(homeMap['name'])
+        : _toString(json['home'] ?? json['homeTeam']);
+    final awayName = awayMap.isNotEmpty
+        ? _toString(awayMap['name'])
+        : _toString(json['away'] ?? json['awayTeam']);
+
     return FootballMatch(
       id: _toInt(json['id']),
       leagueId: _mapLeagueId(leagueStr),
+      homeTeamId: homeId,
+      awayTeamId: awayId,
       leagueName: leagueStr,
       leagueCountry: '',
-      homeTeam: _toString(json['home'] ?? json['homeTeam']),
-      awayTeam: _toString(json['away'] ?? json['awayTeam']),
-      homeLogo: _toString(json['homeLogo']),
-      awayLogo: _toString(json['awayLogo']),
+      homeTeam: homeName,
+      awayTeam: awayName,
+      homeLogo: _toString(json['homeLogo'] ?? homeMap['logo']),
+      awayLogo: _toString(json['awayLogo'] ?? awayMap['logo']),
       homeScore: _nullableInt(json['scoreHome'] ?? json['homeScore']),
       awayScore: _nullableInt(json['scoreAway'] ?? json['awayScore']),
       date: DateTime.tryParse(rawDate) ?? DateTime.now(),
