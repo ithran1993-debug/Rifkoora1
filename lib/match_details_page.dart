@@ -52,7 +52,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return fallback;
   }
 
-  List> _extractMapsByKeys(
+  List<Map<String, dynamic>> _extractMapsByKeys(
     Map<String, dynamic> source,
     List<String> keys,
   ) {
@@ -60,12 +60,12 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       final val = source[key];
       if (val is List && val.isNotEmpty) {
         return val
-            .whereType()
+            .whereType<Map>()
             .map((e) => _normalizePlayerMap(_asMap(e)))
             .toList();
       }
     }
-    return const >[];
+    return const <Map<String, dynamic>>[];
   }
 
   Map<String, dynamic> _normalizePlayerMap(Map<String, dynamic> raw) {
@@ -313,7 +313,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                                 Text(
                                   (!widget.isLive && status == 'NS')
                                       ? widget.localTime
-                                      : '${m['scoreHome'] ?? 0} -${m['scoreAway'] ?? 0}',
+                                      : '${m['scoreHome'] ?? 0} - ${m['scoreAway'] ?? 0}',
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w900,
@@ -404,7 +404,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                                         .map((g) {
                                       final gm = _asMap(g);
                                       return Text(
-                                        "${gm['player'] ?? ''}${gm['time'] ?? ''}",
+                                        "${gm['player'] ?? ''} ${gm['time'] ?? ''}",
                                         style: const TextStyle(
                                             color: Colors.white70,
                                             fontSize: 11.5),
@@ -427,7 +427,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                                         .map((g) {
                                       final gm = _asMap(g);
                                       return Text(
-                                        "${gm['player'] ?? ''}${gm['time'] ?? ''}",
+                                        "${gm['time'] ?? ''} ${gm['player'] ?? ''}",
                                         style: const TextStyle(
                                             color: Colors.white70,
                                             fontSize: 11.5),
@@ -569,7 +569,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   Widget _buildEventsView(Map<String, dynamic> d, bool isWide) {
-    final events = _asList(d['events']).whereType().map(_asMap).toList();
+    final events =
+        _asList(d['events']).whereType<Map>().map(_asMap).toList();
     if (events.isEmpty) {
       return const Center(
         child: Text('لا توجد أحداث مسجلة لهذه المباراة حتى الآن.',
@@ -662,14 +663,16 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
               Expanded(
                 child: ElevatedButton(
                   onPressed: () => setState(() => _selectedHomeLineup = true),
-                  child: Text(_pickFirstNonEmpty([m['home']], fallback: 'المضيف')),
+                  child: Text(
+                      _pickFirstNonEmpty([m['home']], fallback: 'المضيف')),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: ElevatedButton(
                   onPressed: () => setState(() => _selectedHomeLineup = false),
-                  child: Text(_pickFirstNonEmpty([m['away']], fallback: 'الضيف')),
+                  child: Text(
+                      _pickFirstNonEmpty([m['away']], fallback: 'الضيف')),
                 ),
               ),
             ],
@@ -735,7 +738,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         return ListTile(
           leading: Text('${i + 1}'),
           title: Text(row['team']?.toString() ?? row['name']?.toString() ?? ''),
-          trailing: Text(row['pts']?.toString() ?? row['points']?.toString() ?? ''),
+          trailing:
+              Text(row['pts']?.toString() ?? row['points']?.toString() ?? ''),
         );
       },
     );
