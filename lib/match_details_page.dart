@@ -1044,8 +1044,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         .where((p) => p['position'] == 1 || p['isGoalkeeper'] == true)
         .toList();
     final gk = gkList.isNotEmpty ? [gkList.first] : [starters.first];
+
+    final gkId = gk.first['id']?.toString() ?? '';
     final outfield = starters.where((p) {
-      final gkId = gk.first['id']?.toString() ?? '';
       final pId = p['id']?.toString() ?? '';
       if (gkId.isNotEmpty && pId.isNotEmpty) return pId != gkId;
       return !identical(p, gk.first);
@@ -1056,7 +1057,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       int cursor = 0;
       for (final count in parts) {
         if (cursor >= outfield.length) break;
-        final end = (cursor + count).clamp(0, outfield.length);
+        final int end = (cursor + count) > outfield.length
+            ? outfield.length
+            : (cursor + count);
         lines.add(outfield.sublist(cursor, end));
         cursor = end;
       }
