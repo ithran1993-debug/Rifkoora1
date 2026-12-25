@@ -79,7 +79,7 @@ class StandingRowItem {
 class MatchDetailsScreen extends StatefulWidget {
   final FootballMatch match;
   final Future<List<MatchEventItem>> Function()? onLoadEvents;
-  final Future> Function()? onLoadLineups;
+  final Future<Map<String, MatchLineupData>> Function()? onLoadLineups;
   final Future<List<MatchStatItem>> Function()? onLoadStatistics;
   final Future<List<HeadToHeadItem>> Function()? onLoadHeadToHead;
   final Future<List<StandingRowItem>> Function()? onLoadStandings;
@@ -105,7 +105,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   bool _isRefreshing = false;
 
   late Future<List<MatchEventItem>> _eventsFuture;
-  late Future> _lineupsFuture;
+  late Future<Map<String, MatchLineupData>> _lineupsFuture;
   late Future<List<MatchStatItem>> _statsFuture;
   late Future<List<HeadToHeadItem>> _h2hFuture;
   late Future<List<StandingRowItem>> _standingsFuture;
@@ -194,7 +194,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
         backgroundColor: bgColor,
         body: NestedScrollView(
           headerSliverBuilder: (context, innerBoxIsScrolled) => [
-            SliverAppBar(
+            SliiverAppBar(
               pinned: true,
               elevation: 0,
               backgroundColor:
@@ -449,9 +449,9 @@ class _DetailsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final dt = match.date;
     final dateStr =
-        '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+        '\( {dt.year.toString().padLeft(4, '0')}- \){dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
     final timeStr =
-        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+        '\( {dt.hour.toString().padLeft(2, '0')}: \){dt.minute.toString().padLeft(2, '0')}';
 
     final rows = [
       (
@@ -504,7 +504,7 @@ class _DetailsTab extends StatelessWidget {
 
 class _LineupsTab extends StatelessWidget {
   final FootballMatch match;
-  final Future> future;
+  final Future<Map<String, MatchLineupData>> future;
   final Color cardColor;
   final int selectedIndex;
   final ValueChanged<int> onSelectTeam;
@@ -551,7 +551,7 @@ class _LineupsTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        FutureBuilder>(
+        FutureBuilder<Map<String, MatchLineupData>>(
           future: future,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
@@ -560,10 +560,18 @@ class _LineupsTab extends StatelessWidget {
                 child: Center(child: CircularProgressIndicator()),
               );
             }
+
             final data = snapshot.data ?? const <String, MatchLineupData>{};
             final key = selectedIndex == 0 ? 'home' : 'away';
             final lineup = data[key];
-            if (lineup == null || lineup.startXI.isEmpty) {
+
+            final hasStartXI = lineup != null && lineup.startXI.isNotEmpty;
+            final hasSubs = lineup != null && lineup.substitutes.isNotEmpty;
+            final hasAnyData = hasStartXI ||
+                hasSubs ||
+                (lineup != null && lineup.formation.trim().isNotEmpty);
+
+            if (!hasAnyData) {
               return Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
@@ -571,10 +579,11 @@ class _LineupsTab extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: const _EmptyState(
-                  text: 'لم تُعلن التشكيلة الرسمية لهذه المباراة بعد.',
+                  text: 'لم تُعلن التشكيلة بعد (رسمية أو متوقعة).',
                 ),
               );
             }
+
             return Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -585,16 +594,23 @@ class _LineupsTab extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'الخطة: ${lineup.formation}',
+                    'الخطة: ${lineup!.formation.isEmpty ? "غير محددة" : lineup.formation}',
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  const SizedBox(height: 10),
-                  ...lineup.startXI.map((p) => Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Text('• $p'),
-                      )),
-                  if (lineup.substitutes.isNotEmpty) ...[
-                    const Divider(height: 24),
+                  const SizedBox(height: 12),
+                  if (hasStartXI) ...[
+                    const Text(
+                      'التشكيلة الأساسية',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                    const SizedBox(height: 6),
+                    ...lineup.startXI.map((p) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Text('• $p'),
+                        )),
+                  ],
+                  if (hasSubs) ...[
+                    if (hasStartXI) const Divider(height: 24),
                     const Text(
                       'البدلاء',
                       style: TextStyle(fontWeight: FontWeight.bold),
@@ -605,6 +621,14 @@ class _LineupsTab extends StatelessWidget {
                           child: Text('- $p'),
                         )),
                   ],
+                  if (!hasStartXI && !hasSubs)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text(
+                        'تم الإعلان عن الخطة فقط، الأسماء لم تصل بعد.',
+                        style: TextStyle(fontSize: 13, color: Colors.grey),
+                      ),
+                    ),
                 ],
               ),
             );
