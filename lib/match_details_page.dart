@@ -602,4 +602,142 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
               Expanded(
                 child: isHome
                     ? Text(
-                        
+                        "${e['player'] ?? ''} ${e['time'] ?? ''}",
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          color: widget.isDark ? Colors.white : Colors.black87,
+                          fontSize: 13,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Text(icon, style: const TextStyle(fontSize: 16)),
+              ),
+              Expanded(
+                child: !isHome
+                    ? Text(
+                        "${e['time'] ?? ''} ${e['player'] ?? ''}",
+                        textAlign: TextAlign.left,
+                        style: TextStyle(
+                          color: widget.isDark ? Colors.white : Colors.black87,
+                          fontSize: 13,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMatchInfoView(Map<String, dynamic> d, bool isWide) {
+    return const Center(
+      child: Text('تفاصيل المباراة غير متوفرة حالياً.',
+          style: TextStyle(color: AppConfig.textGray)),
+    );
+  }
+
+  Widget _buildTacticalLineupView(Map<String, dynamic> d, bool isWide) {
+    final m = _asMap(widget.match);
+    final lineups = _extractLineupsSource(d, m);
+    final isPredicted = _isPredictedLineup(d, m, lineups);
+    final teamData = _extractTeamLineup(lineups, _selectedHomeLineup);
+    final players = _extractMapsByKeys(
+      teamData,
+      const ['startXI', 'startingXI', 'lineup', 'players'],
+    );
+    final coachName = _extractCoachName(teamData, lineups);
+    final coachPhoto = _extractCoachPhoto(teamData, lineups);
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () => setState(() => _selectedHomeLineup = true),
+                  child: Text(_pickFirstNonEmpty([m['home']], fallback: 'المضيف')),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () => setState(() => _selectedHomeLineup = false),
+                  child: Text(_pickFirstNonEmpty([m['away']], fallback: 'الضيف')),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (isPredicted)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text('تشكيلة متوقعة',
+                style: TextStyle(color: Colors.amber, fontSize: 12)),
+          ),
+        if (coachName.isNotEmpty)
+          ListTile(
+            leading: _playerAvatar(coachPhoto, radius: 18, iconSize: 18),
+            title: Text(coachName),
+            subtitle: const Text('المدرب'),
+          ),
+        Expanded(
+          child: players.isEmpty
+              ? const Center(child: Text('لا توجد تشكيلة متاحة.'))
+              : ListView.builder(
+                  itemCount: players.length,
+                  itemBuilder: (_, i) {
+                    final p = players[i];
+                    return ListTile(
+                      leading: _playerAvatar(p['photo']?.toString()),
+                      title: Text(p['name']?.toString() ?? 'لاعب'),
+                      subtitle: Text(p['pos']?.toString() ?? ''),
+                      trailing: Text(p['number']?.toString() ?? ''),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatsView(Map<String, dynamic> d, bool isWide) {
+    return const Center(
+      child: Text('الإحصائيات غير متوفرة حالياً.',
+          style: TextStyle(color: AppConfig.textGray)),
+    );
+  }
+
+  Widget _buildH2HView(Map<String, dynamic> d, bool isWide) {
+    return const Center(
+      child: Text('المواجهات المباشرة غير متوفرة حالياً.',
+          style: TextStyle(color: AppConfig.textGray)),
+    );
+  }
+
+  Widget _buildMiniStandingsView(bool isWide) {
+    if (widget.leagueStandings.isEmpty) {
+      return const Center(
+        child: Text('جدول الترتيب غير متوفر حالياً.',
+            style: TextStyle(color: AppConfig.textGray)),
+      );
+    }
+    return ListView.builder(
+      itemCount: widget.leagueStandings.length,
+      itemBuilder: (_, i) {
+        final row = _asMap(widget.leagueStandings[i]);
+        return ListTile(
+          leading: Text('${i + 1}'),
+          title: Text(row['team']?.toString() ?? row['name']?.toString() ?? ''),
+          trailing: Text(row['pts']?.toString() ?? row['points']?.toString() ?? ''),
+        );
+      },
+    );
+  }
+}
