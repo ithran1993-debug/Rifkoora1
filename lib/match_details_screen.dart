@@ -79,7 +79,7 @@ class StandingRowItem {
 class MatchDetailsScreen extends StatefulWidget {
   final FootballMatch match;
   final Future<List<MatchEventItem>> Function()? onLoadEvents;
-  final Future<Map<String, MatchLineupData>> Function()? onLoadLineups;
+  final Future> Function()? onLoadLineups;
   final Future<List<MatchStatItem>> Function()? onLoadStatistics;
   final Future<List<HeadToHeadItem>> Function()? onLoadHeadToHead;
   final Future<List<StandingRowItem>> Function()? onLoadStandings;
@@ -105,7 +105,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   bool _isRefreshing = false;
 
   late Future<List<MatchEventItem>> _eventsFuture;
-  late Future<Map<String, MatchLineupData>> _lineupsFuture;
+  late Future> _lineupsFuture;
   late Future<List<MatchStatItem>> _statsFuture;
   late Future<List<HeadToHeadItem>> _h2hFuture;
   late Future<List<StandingRowItem>> _standingsFuture;
@@ -194,7 +194,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
         backgroundColor: bgColor,
         body: NestedScrollView(
           headerSliverBuilder: (context, innerBoxIsScrolled) => [
-            SliiverAppBar(
+            SliverAppBar(
               pinned: true,
               elevation: 0,
               backgroundColor:
@@ -449,9 +449,9 @@ class _DetailsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final dt = match.date;
     final dateStr =
-        '\( {dt.year.toString().padLeft(4, '0')}- \){dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+        '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
     final timeStr =
-        '\( {dt.hour.toString().padLeft(2, '0')}: \){dt.minute.toString().padLeft(2, '0')}';
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 
     final rows = [
       (
@@ -504,7 +504,7 @@ class _DetailsTab extends StatelessWidget {
 
 class _LineupsTab extends StatelessWidget {
   final FootballMatch match;
-  final Future<Map<String, MatchLineupData>> future;
+  final Future> future;
   final Color cardColor;
   final int selectedIndex;
   final ValueChanged<int> onSelectTeam;
@@ -551,7 +551,7 @@ class _LineupsTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        FutureBuilder<Map<String, MatchLineupData>>(
+        FutureBuilder>(
           future: future,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
