@@ -30,7 +30,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
 
   final Set<String> _collapsedLeagues = {};
 
-  // ألوان التصميم
   static const Color navy = Color(0xFF37474F);
   static const Color orange = Color(0xFFFF9800);
   static const Color liveColor = Color(0xFFE53935);
@@ -41,23 +40,18 @@ class _MatchesScreenState extends State<MatchesScreen> {
   static const Color secondaryText = Color(0xFF78909C);
   static const Color dividerColor = Color(0xFFECEFF1);
 
-  bool get isDark =>
-      Theme.of(context).brightness == Brightness.dark;
+  bool get isDark => Theme.of(context).brightness == Brightness.dark;
 
   Color get backgroundColor =>
       isDark ? const Color(0xFF0F1115) : pageBackground;
 
-  Color get cardColor =>
-      isDark ? const Color(0xFF161B22) : cardBackground;
+  Color get cardColor => isDark ? const Color(0xFF161B22) : cardBackground;
 
-  Color get mainTextColor =>
-      isDark ? const Color(0xFFE6EDF3) : textColor;
+  Color get mainTextColor => isDark ? const Color(0xFFE6EDF3) : textColor;
 
-  Color get mutedTextColor =>
-      isDark ? const Color(0xFF8B949E) : secondaryText;
+  Color get mutedTextColor => isDark ? const Color(0xFF8B949E) : secondaryText;
 
-  Color get lineColor =>
-      isDark ? const Color(0xFF30363D) : dividerColor;
+  Color get lineColor => isDark ? const Color(0xFF30363D) : dividerColor;
 
   @override
   void initState() {
@@ -98,8 +92,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
       final priorityA = leaguePriority[a.leagueId] ?? 100;
       final priorityB = leaguePriority[b.leagueId] ?? 100;
 
-      final priorityComparison =
-          priorityA.compareTo(priorityB);
+      final priorityComparison = priorityA.compareTo(priorityB);
 
       if (priorityComparison != 0) {
         return priorityComparison;
@@ -228,7 +221,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
               _loadMatches();
             },
           ),
-
           Expanded(
             child: _buildMatchesContent(),
           ),
@@ -376,7 +368,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
   }
 
-  // بطاقة البطولة
   Widget _buildLeagueCard(
     String key,
     List<FootballMatch> leagueMatches,
@@ -398,7 +389,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
         borderRadius: BorderRadius.circular(10),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.12 : 0.045),
+            color: Colors.black.withValues(alpha: isDark ? 0.12 : 0.045),
             blurRadius: 7,
             offset: const Offset(0, 2),
           ),
@@ -422,7 +413,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                       width: 33,
                       height: 33,
                       decoration: BoxDecoration(
-                        color: orange.withOpacity(0.12),
+                        color: orange.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Icon(
@@ -464,7 +455,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
               ),
             ),
           ),
-
           if (!isCollapsed) ...[
             Divider(
               height: 1,
@@ -486,7 +476,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
   }
 
-  // صف المباراة
   Widget _buildMatchRow(FootballMatch match) {
     return Material(
       color: Colors.transparent,
@@ -506,12 +495,10 @@ class _MatchesScreenState extends State<MatchesScreen> {
                   isHome: true,
                 ),
               ),
-
               SizedBox(
                 width: 88,
                 child: _buildMatchCenter(match),
               ),
-
               Expanded(
                 child: _buildTeamCell(
                   name: match.awayTeam,
@@ -526,15 +513,13 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
   }
 
-  // شعار واسم الفريق
   Widget _buildTeamCell({
     required String name,
     required String logo,
     required bool isHome,
   }) {
     final translatedName = FootballTranslations.team(name);
-    final displayName =
-        translatedName.isEmpty ? 'غير معروف' : translatedName;
+    final displayName = translatedName.isEmpty ? 'غير معروف' : translatedName;
 
     final logoWidget = SizedBox(
       width: 29,
@@ -574,8 +559,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
 
     return Row(
-      mainAxisAlignment:
-          isHome ? MainAxisAlignment.start : MainAxisAlignment.end,
+      mainAxisAlignment: isHome ? MainAxisAlignment.start : MainAxisAlignment.end,
       children: isHome
           ? [
               logoWidget,
@@ -590,7 +574,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
   }
 
-  // النتيجة وحالة المباراة
   Widget _buildMatchCenter(FootballMatch match) {
     final homeScore = match.homeScore?.toString() ?? '-';
     final awayScore = match.awayScore?.toString() ?? '-';
@@ -675,7 +658,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
   }
 
-  // دائرة الدقيقة للمباراة المباشرة
   Widget _buildLiveCircle(int? elapsed) {
     final minute = elapsed != null ? "$elapsed'" : 'مباشر';
 
@@ -715,7 +697,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
   }
 
-  // النتيجة
   Widget _buildScore(String home, String away) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -750,7 +731,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
   }
 
-  // شارة الحالة
   Widget _buildBadge(
     String text,
     Color borderColor,
@@ -791,9 +771,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
     if (match.status == 'HT') return 'استراحة';
 
     if (match.isLive) {
-      return match.elapsed != null
-          ? "مباشر ${match.elapsed}'"
-          : 'مباشر';
+      return match.elapsed != null ? "مباشر ${match.elapsed}'" : 'مباشر';
     }
 
     if (match.isFinished) return 'انتهت';
@@ -810,9 +788,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
       case 'TBD':
         return 'لم يحدد الموعد';
       default:
-        return match.statusLong.isEmpty
-            ? 'موعد المباراة'
-            : match.statusLong;
+        return match.statusLong.isEmpty ? 'موعد المباراة' : match.statusLong;
     }
   }
 }
