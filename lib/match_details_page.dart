@@ -52,7 +52,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return fallback;
   }
 
-  List<Map<String, dynamic>> _extractMapsByKeys(
+  List> _extractMapsByKeys(
     Map<String, dynamic> source,
     List<String> keys,
   ) {
@@ -60,12 +60,12 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       final val = source[key];
       if (val is List && val.isNotEmpty) {
         return val
-            .whereType<Map>()
+            .whereType()
             .map((e) => _normalizePlayerMap(_asMap(e)))
             .toList();
       }
     }
-    return const <Map<String, dynamic>>[];
+    return const >[];
   }
 
   Map<String, dynamic> _normalizePlayerMap(Map<String, dynamic> raw) {
@@ -570,7 +570,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
 
   Widget _buildEventsView(Map<String, dynamic> d, bool isWide) {
     final events =
-        _asList(d['events']).whereType<Map>().map(_asMap).toList();
+        _asList(d['events']).whereType().map(_asMap).toList();
     if (events.isEmpty) {
       return const Center(
         child: Text('لا توجد أحداث مسجلة لهذه المباراة حتى الآن.',
@@ -636,9 +636,85 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   }
 
   Widget _buildMatchInfoView(Map<String, dynamic> d, bool isWide) {
-    return const Center(
-      child: Text('تفاصيل المباراة غير متوفرة حالياً.',
-          style: TextStyle(color: AppConfig.textGray)),
+    final m = _asMap(widget.match);
+    final info = _asMap(d['info']).isNotEmpty ? _asMap(d['info']) : d;
+    final status = (m['status'] ?? 'NS').toString().toUpperCase();
+
+    final rows = <MapEntry<String, String>>[
+      MapEntry(
+        'البطولة',
+        _pickFirstNonEmpty([m['league'], d['league']], fallback: 'غير متوفر'),
+      ),
+      MapEntry(
+        'الموعد',
+        widget.localTime.isNotEmpty
+            ? widget.localTime
+            : _pickFirstNonEmpty([m['time'], d['time']], fallback: 'غير متوفر'),
+      ),
+      MapEntry(
+        'الحالة',
+        widget.isLive
+            ? (widget.liveMinute.isNotEmpty ? widget.liveMinute : 'مباشر')
+            : (status == 'FT' ? 'انتهت' : 'لم تبدأ'),
+      ),
+      MapEntry(
+        'الملعب',
+        _pickFirstNonEmpty(
+          [info['venue'], info['stadium'], m['venue'], d['venue']],
+          fallback: 'غير متوفر',
+        ),
+      ),
+      MapEntry(
+        'الحكم',
+        _pickFirstNonEmpty(
+          [info['referee'], m['referee'], d['referee']],
+          fallback: 'غير متوفر',
+        ),
+      ),
+      MapEntry(
+        'القناة الناقلة',
+        _pickFirstNonEmpty(
+          [info['tv'], info['channel'], info['broadcast'], m['tv']],
+          fallback: 'غير متوفر',
+        ),
+      ),
+    ];
+
+    return ListView.separated(
+      padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14, vertical: 14),
+      itemCount: rows.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (_, i) {
+        final item = rows[i];
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: widget.isDark ? const Color(0xFF1E293B) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppConfig.borderColor),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                item.key,
+                style: const TextStyle(color: AppConfig.textGray, fontSize: 13),
+              ),
+              Flexible(
+                child: Text(
+                  item.value,
+                  textAlign: TextAlign.left,
+                  style: TextStyle(
+                    color: widget.isDark ? Colors.white : Colors.black87,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
