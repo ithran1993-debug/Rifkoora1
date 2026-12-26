@@ -52,6 +52,42 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return fallback;
   }
 
+  String _normalizeStatus(Map<String, dynamic> m) {
+    final raw = (m['status'] ?? m['statusShort'] ?? m['state'] ?? '')
+        .toString()
+        .trim()
+        .toUpperCase();
+    if (const {
+      'FT',
+      'AET',
+      'PEN',
+      'FINISHED',
+      'COMPLETE',
+      'COMPLETED',
+      'FINAL',
+      'CLOSED',
+    }.contains(raw)) {
+      return 'FT';
+    }
+    if (const {
+      'LIVE',
+      'IN_PLAY',
+      'PAUSED',
+      'HT',
+      '1H',
+      '2H',
+      'ET',
+      'BT',
+      'P',
+    }.contains(raw)) {
+      return 'LIVE';
+    }
+    if (raw.isEmpty && (m['scoreHome'] != null || m['scoreAway'] != null)) {
+      return 'FT';
+    }
+    return raw.isEmpty ? 'NS' : raw;
+  }
+
   List> _extractMapsByKeys(
     Map<String, dynamic> source,
     List<String> keys,
@@ -223,7 +259,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     final goalsList = events
         .where((e) => e is Map && e['type']?.toString() == 'goal')
         .toList();
-    final status = (m['status'] ?? 'NS').toString().toUpperCase();
+    final status = _normalizeStatus(m);
+    final isLive = widget.isLive || status == 'LIVE';
+    final hasScore = m['scoreHome'] != null && m['scoreAway'] != null;
 
     final tabs = [
       'الأحداث',
@@ -311,7 +349,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                             Column(
                               children: [
                                 Text(
-                                  (!widget.isLive && status == 'NS')
+                                  (!isLive && status == 'NS' && !hasScore)
                                       ? widget.localTime
                                       : '${m['scoreHome'] ?? 0} - ${m['scoreAway'] ?? 0}',
                                   style: const TextStyle(
@@ -326,11 +364,11 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 14, vertical: 3),
                                   decoration: BoxDecoration(
-                                    color: widget.isLive
+                                    color: isLive
                                         ? const Color(0xFF451419)
                                         : Colors.white12,
                                     borderRadius: BorderRadius.circular(14),
-                                    border: widget.isLive
+                                    border: isLive
                                         ? Border.all(
                                             color: Colors.redAccent
                                                 .withValues(alpha: 0.5))
@@ -339,13 +377,13 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      if (widget.isLive) ...[
+                                      if (isLive) ...[
                                         const Icon(Icons.circle,
                                             size: 8, color: Colors.redAccent),
                                         const SizedBox(width: 6),
                                       ],
                                       Text(
-                                        widget.isLive
+                                        isLive
                                             ? (widget.liveMinute.isNotEmpty
                                                 ? widget.liveMinute
                                                 : 'مباشر')
@@ -353,7 +391,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                                                 ? 'انتهت'
                                                 : 'لم تبدأ'),
                                         style: TextStyle(
-                                          color: widget.isLive
+                                          color: isLive
                                               ? Colors.redAccent
                                               : Colors.white70,
                                           fontSize: 12,
@@ -638,7 +676,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   Widget _buildMatchInfoView(Map<String, dynamic> d, bool isWide) {
     final m = _asMap(widget.match);
     final info = _asMap(d['info']).isNotEmpty ? _asMap(d['info']) : d;
-    final status = (m['status'] ?? 'NS').toString().toUpperCase();
+    final status = _normalizeStatus(m);
 
     final rows = <MapEntry<String, String>>[
       MapEntry(
@@ -653,7 +691,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       ),
       MapEntry(
         'الحالة',
-        widget.isLive
+        widget.isLive || status == 'LIVE'
             ? (widget.liveMinute.isNotEmpty ? widget.liveMinute : 'مباشر')
             : (status == 'FT' ? 'انتهت' : 'لم تبدأ'),
       ),
