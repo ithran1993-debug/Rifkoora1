@@ -1248,7 +1248,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                         SizedBox(
                           width: 48,
                           child: Text(
-                            '\( {item['gf'] ?? 0}/ \){item['ga'] ?? 0}',
+                            '${item['gf'] ?? 0}/${item['ga'] ?? 0}',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                                 fontSize: 11.5,
