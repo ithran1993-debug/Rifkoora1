@@ -30,6 +30,15 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
   bool _selectedHomeLineup = true;
   bool _loadingDetails = true;
 
+  // ألوان موحدة مع التصميم الجديد
+  static const Color _bg = Color(0xFF0A0E17);
+  static const Color _card = Color(0xFF151B28);
+  static const Color _cardAlt = Color(0xFF1C2436);
+  static const Color _border = Color(0xFF2A3347);
+  static const Color _accent = Color(0xFF3B82F6);
+  static const Color _gold = Color(0xFFFBBF24);
+  static const Color _muted = Color(0xFF94A3B8);
+
   Map<String, dynamic> _asMap(dynamic value) {
     if (value is Map<String, dynamic>) return value;
     if (value is Map) {
@@ -88,7 +97,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return raw.isEmpty ? 'NS' : raw;
   }
 
-  List> _extractMapsByKeys(
+  List<Map<String, dynamic>> _extractMapsByKeys(
     Map<String, dynamic> source,
     List<String> keys,
   ) {
@@ -96,12 +105,12 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       final val = source[key];
       if (val is List && val.isNotEmpty) {
         return val
-            .whereType()
+            .whereType<Map>()
             .map((e) => _normalizePlayerMap(_asMap(e)))
             .toList();
       }
     }
-    return const >[];
+    return const <Map<String, dynamic>>[];
   }
 
   Map<String, dynamic> _normalizePlayerMap(Map<String, dynamic> raw) {
@@ -275,262 +284,283 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor:
-            widget.isDark ? const Color(0xFF0B1120) : AppConfig.pageBg,
+        backgroundColor: widget.isDark ? _bg : AppConfig.pageBg,
         body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final isWide = constraints.maxWidth >= 600;
-              return Column(
-                children: [
-                  Container(
-                    color: const Color(0xFF121518),
-                    padding: EdgeInsets.only(
-                      top: 8,
-                      left: isWide ? 24 : 12,
-                      right: isWide ? 24 : 12,
-                    ),
-                    child: Column(
+          child: Column(
+            children: [
+              // ===== Header =====
+              Container(
+                color: widget.isDark ? const Color(0xFF0F131C) : Colors.white,
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                child: Column(
+                  children: [
+                    // شريط علوي
+                    Row(
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.arrow_back,
-                                  color: Colors.white),
-                              onPressed: () => Navigator.pop(context),
-                            ),
-                            Expanded(
-                              child: Text(
-                                _pickFirstNonEmpty([m['league'], d['league']]),
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.refresh,
-                                  color: Colors.white70, size: 20),
-                              onPressed: () {
-                                setState(() => _loadingDetails = true);
-                                _load();
-                              },
-                            ),
-                          ],
+                        IconButton(
+                          icon: Icon(Icons.arrow_back_ios_new,
+                              size: 20,
+                              color: widget.isDark
+                                  ? Colors.white
+                                  : Colors.black87),
+                          onPressed: () => Navigator.pop(context),
                         ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  _bigLogo(_pickFirstNonEmpty(
-                                      [m['homeLogo'], d['homeLogo']])),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    _pickFirstNonEmpty([m['home']]),
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Column(
-                              children: [
-                                Text(
-                                  (!isLive && status == 'NS' && !hasScore)
-                                      ? widget.localTime
-                                      : '${m['scoreHome'] ?? 0} - ${m['scoreAway'] ?? 0}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 28,
-                                    letterSpacing: 1.5,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: isLive
-                                        ? const Color(0xFF451419)
-                                        : Colors.white12,
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: isLive
-                                        ? Border.all(
-                                            color: Colors.redAccent
-                                                .withValues(alpha: 0.5))
-                                        : null,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (isLive) ...[
-                                        const Icon(Icons.circle,
-                                            size: 8, color: Colors.redAccent),
-                                        const SizedBox(width: 6),
-                                      ],
-                                      Text(
-                                        isLive
-                                            ? (widget.liveMinute.isNotEmpty
-                                                ? widget.liveMinute
-                                                : 'مباشر')
-                                            : (status == 'FT'
-                                                ? 'انتهت'
-                                                : 'لم تبدأ'),
-                                        style: TextStyle(
-                                          color: isLive
-                                              ? Colors.redAccent
-                                              : Colors.white70,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  _bigLogo(_pickFirstNonEmpty(
-                                      [m['awayLogo'], d['awayLogo']])),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    _pickFirstNonEmpty([m['away']]),
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (goalsList.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          const Divider(color: Colors.white12, height: 1),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: goalsList
-                                        .where((g) =>
-                                            g is Map && g['isHome'] == true)
-                                        .map((g) {
-                                      final gm = _asMap(g);
-                                      return Text(
-                                        "${gm['player'] ?? ''} ${gm['time'] ?? ''}",
-                                        style: const TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 11.5),
-                                      );
-                                    }).toList(),
-                                  ),
-                                ),
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 10),
-                                  child: Icon(Icons.sports_soccer,
-                                      size: 14, color: Colors.white54),
-                                ),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: goalsList
-                                        .where((g) =>
-                                            g is Map && g['isHome'] != true)
-                                        .map((g) {
-                                      final gm = _asMap(g);
-                                      return Text(
-                                        "${gm['time'] ?? ''} ${gm['player'] ?? ''}",
-                                        style: const TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 11.5),
-                                      );
-                                    }).toList(),
-                                  ),
-                                ),
-                              ],
+                        Expanded(
+                          child: Text(
+                            _pickFirstNonEmpty([m['league'], d['league']]),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: widget.isDark
+                                  ? Colors.white70
+                                  : Colors.black54,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ] else
-                          const SizedBox(height: 14),
-                        SizedBox(
-                          height: 42,
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: tabs.length,
-                            itemBuilder: (ctx, i) {
-                              final active = _subTabIndex == i;
-                              return GestureDetector(
-                                onTap: () => setState(() => _subTabIndex = i),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14),
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      bottom: BorderSide(
-                                        color: active
-                                            ? Colors.white
-                                            : Colors.transparent,
-                                        width: 2.5,
-                                      ),
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    tabs[i],
-                                    style: TextStyle(
-                                      color: active
-                                          ? Colors.white
-                                          : Colors.white54,
-                                      fontWeight: active
-                                          ? FontWeight.bold
-                                          : FontWeight.normal,
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.refresh,
+                              size: 20,
+                              color: widget.isDark
+                                  ? Colors.white70
+                                  : Colors.black54),
+                          onPressed: () {
+                            setState(() => _loadingDetails = true);
+                            _load();
+                          },
                         ),
                       ],
                     ),
-                  ),
-                  Expanded(
-                    child: _loadingDetails
-                        ? const Center(
-                            child: CircularProgressIndicator(
-                                color: AppConfig.primaryBlue))
-                        : _buildSubTabBody(d, isWide),
-                  ),
-                ],
-              );
-            },
+                    const SizedBox(height: 4),
+
+                    // الفرق + النتيجة
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              children: [
+                                _bigLogo(_pickFirstNonEmpty(
+                                    [m['homeLogo'], d['homeLogo']])),
+                                const SizedBox(height: 8),
+                                Text(
+                                  _pickFirstNonEmpty([m['home']]),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: widget.isDark
+                                        ? Colors.white
+                                        : Colors.black87,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Column(
+                            children: [
+                              Text(
+                                (!isLive && status == 'NS' && !hasScore)
+                                    ? widget.localTime
+                                    : '${m['scoreHome'] ?? 0} - ${m['scoreAway'] ?? 0}',
+                                style: TextStyle(
+                                  color: widget.isDark
+                                      ? Colors.white
+                                      : Colors.black87,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 28,
+                                  letterSpacing: 1.5,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: isLive
+                                      ? _gold
+                                      : (widget.isDark
+                                          ? Colors.white12
+                                          : Colors.grey.shade200),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Text(
+                                  isLive
+                                      ? (widget.liveMinute.isNotEmpty
+                                          ? widget.liveMinute
+                                          : 'LIVE')
+                                      : (status == 'FT' ? 'انتهت' : 'لم تبدأ'),
+                                  style: TextStyle(
+                                    color: isLive
+                                        ? Colors.black
+                                        : (widget.isDark
+                                            ? Colors.white70
+                                            : Colors.black54),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                _bigLogo(_pickFirstNonEmpty(
+                                    [m['awayLogo'], d['awayLogo']])),
+                                const SizedBox(height: 8),
+                                Text(
+                                  _pickFirstNonEmpty([m['away']]),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: widget.isDark
+                                        ? Colors.white
+                                        : Colors.black87,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // قائمة الأهداف
+                    if (goalsList.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Divider(
+                          color: widget.isDark
+                              ? Colors.white12
+                              : Colors.grey.shade300,
+                          height: 1),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 10, horizontal: 16),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: goalsList
+                                    .where((g) =>
+                                        g is Map && g['isHome'] == true)
+                                    .map((g) {
+                                  final gm = _asMap(g);
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 3),
+                                    child: Text(
+                                      "${gm['player'] ?? ''}  ${gm['time'] ?? ''}'",
+                                      style: TextStyle(
+                                        color: widget.isDark
+                                            ? Colors.white70
+                                            : Colors.black54,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 10),
+                              child: Icon(Icons.sports_soccer,
+                                  size: 16, color: _gold),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: goalsList
+                                    .where((g) =>
+                                        g is Map && g['isHome'] != true)
+                                    .map((g) {
+                                  final gm = _asMap(g);
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 3),
+                                    child: Text(
+                                      "${gm['time'] ?? ''}'  ${gm['player'] ?? ''}",
+                                      style: TextStyle(
+                                        color: widget.isDark
+                                            ? Colors.white70
+                                            : Colors.black54,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else
+                      const SizedBox(height: 14),
+
+                    // التبويبات
+                    SizedBox(
+                      height: 44,
+                      child: ListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        itemCount: tabs.length,
+                        itemBuilder: (ctx, i) {
+                          final active = _subTabIndex == i;
+                          return GestureDetector(
+                            onTap: () => setState(() => _subTabIndex = i),
+                            child: Container(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: active
+                                        ? _accent
+                                        : Colors.transparent,
+                                    width: 2.5,
+                                  ),
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                tabs[i],
+                                style: TextStyle(
+                                  color: active
+                                      ? (widget.isDark
+                                          ? Colors.white
+                                          : _accent)
+                                      : _muted,
+                                  fontWeight: active
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // ===== Body =====
+              Expanded(
+                child: _loadingDetails
+                    ? const Center(
+                        child: CircularProgressIndicator(color: _accent))
+                    : _buildSubTabBody(d),
+              ),
+            ],
           ),
         ),
       ),
@@ -539,10 +569,14 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
 
   Widget _bigLogo(String? url) {
     if (url == null || url.isEmpty) {
-      return const CircleAvatar(
-        radius: 26,
-        backgroundColor: Colors.white12,
-        child: Icon(Icons.shield, color: Colors.white54, size: 28),
+      return Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white.withValues(alpha: 0.08),
+        ),
+        child: const Icon(Icons.shield, color: _muted, size: 28),
       );
     }
     return Image.network(
@@ -551,10 +585,14 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       height: 52,
       fit: BoxFit.contain,
       headers: AppConfig.imageHeaders,
-      errorBuilder: (_, __, ___) => const CircleAvatar(
-        radius: 26,
-        backgroundColor: Colors.white12,
-        child: Icon(Icons.shield, color: Colors.white54, size: 28),
+      errorBuilder: (_, __, ___) => Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white.withValues(alpha: 0.08),
+        ),
+        child: const Icon(Icons.shield, color: _muted, size: 28),
       ),
     );
   }
@@ -587,36 +625,38 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildSubTabBody(Map<String, dynamic> d, bool isWide) {
+  Widget _buildSubTabBody(Map<String, dynamic> d) {
     switch (_subTabIndex) {
       case 0:
-        return _buildEventsView(d, isWide);
+        return _buildEventsView(d);
       case 1:
-        return _buildMatchInfoView(d, isWide);
+        return _buildMatchInfoView(d);
       case 2:
-        return _buildTacticalLineupView(d, isWide);
+        return _buildTacticalLineupView(d);
       case 3:
-        return _buildStatsView(d, isWide);
+        return _buildStatsView(d);
       case 4:
-        return _buildH2HView(d, isWide);
+        return _buildH2HView(d);
       case 5:
-        return _buildMiniStandingsView(isWide);
+        return _buildMiniStandingsView();
       default:
-        return _buildEventsView(d, isWide);
+        return _buildEventsView(d);
     }
   }
 
-  Widget _buildEventsView(Map<String, dynamic> d, bool isWide) {
+  Widget _buildEventsView(Map<String, dynamic> d) {
     final events =
-        _asList(d['events']).whereType().map(_asMap).toList();
+        _asList(d['events']).whereType<Map>().map(_asMap).toList();
     if (events.isEmpty) {
       return const Center(
-        child: Text('لا توجد أحداث مسجلة لهذه المباراة حتى الآن.',
-            style: TextStyle(color: AppConfig.textGray)),
+        child: Text(
+          'لا توجد أحداث مسجلة لهذه المباراة حتى الآن.',
+          style: TextStyle(color: _muted),
+        ),
       );
     }
     return ListView.separated(
-      padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       itemCount: events.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, idx) {
@@ -630,38 +670,41 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                 : (type == 'sub' ? '🔄' : '🟨'));
 
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: widget.isDark ? const Color(0xFF1E293B) : Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppConfig.borderColor),
+            color: widget.isDark ? _card : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: widget.isDark ? _border : AppConfig.borderColor),
           ),
           child: Row(
             children: [
               Expanded(
                 child: isHome
                     ? Text(
-                        "${e['player'] ?? ''} ${e['time'] ?? ''}",
+                        "${e['player'] ?? ''}  ${e['time'] ?? ''}'",
                         textAlign: TextAlign.right,
                         style: TextStyle(
                           color: widget.isDark ? Colors.white : Colors.black87,
-                          fontSize: 13,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       )
                     : const SizedBox.shrink(),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Text(icon, style: const TextStyle(fontSize: 16)),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(icon, style: const TextStyle(fontSize: 18)),
               ),
               Expanded(
                 child: !isHome
                     ? Text(
-                        "${e['time'] ?? ''} ${e['player'] ?? ''}",
+                        "${e['time'] ?? ''}'  ${e['player'] ?? ''}",
                         textAlign: TextAlign.left,
                         style: TextStyle(
                           color: widget.isDark ? Colors.white : Colors.black87,
-                          fontSize: 13,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       )
                     : const SizedBox.shrink(),
@@ -673,7 +716,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildMatchInfoView(Map<String, dynamic> d, bool isWide) {
+  Widget _buildMatchInfoView(Map<String, dynamic> d) {
     final m = _asMap(widget.match);
     final info = _asMap(d['info']).isNotEmpty ? _asMap(d['info']) : d;
     final status = _normalizeStatus(m);
@@ -719,24 +762,25 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     ];
 
     return ListView.separated(
-      padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 14, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       itemCount: rows.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, i) {
         final item = rows[i];
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            color: widget.isDark ? const Color(0xFF1E293B) : Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppConfig.borderColor),
+            color: widget.isDark ? _card : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: widget.isDark ? _border : AppConfig.borderColor),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 item.key,
-                style: const TextStyle(color: AppConfig.textGray, fontSize: 13),
+                style: const TextStyle(color: _muted, fontSize: 13.5),
               ),
               Flexible(
                 child: Text(
@@ -745,7 +789,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                   style: TextStyle(
                     color: widget.isDark ? Colors.white : Colors.black87,
                     fontWeight: FontWeight.w600,
-                    fontSize: 13,
+                    fontSize: 13.5,
                   ),
                 ),
               ),
@@ -756,7 +800,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildTacticalLineupView(Map<String, dynamic> d, bool isWide) {
+  Widget _buildTacticalLineupView(Map<String, dynamic> d) {
     final m = _asMap(widget.match);
     final lineups = _extractLineupsSource(d, m);
     final isPredicted = _isPredictedLineup(d, m, lineups);
@@ -771,22 +815,60 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
           child: Row(
             children: [
               Expanded(
-                child: ElevatedButton(
-                  onPressed: () => setState(() => _selectedHomeLineup = true),
-                  child: Text(
-                      _pickFirstNonEmpty([m['home']], fallback: 'المضيف')),
+                child: GestureDetector(
+                  onTap: () => setState(() => _selectedHomeLineup = true),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    decoration: BoxDecoration(
+                      color: _selectedHomeLineup ? _accent : _card,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _selectedHomeLineup ? _accent : _border,
+                      ),
+                    ),
+                    child: Text(
+                      _pickFirstNonEmpty([m['home']], fallback: 'المضيف'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _selectedHomeLineup
+                            ? Colors.white
+                            : _muted,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
-                child: ElevatedButton(
-                  onPressed: () => setState(() => _selectedHomeLineup = false),
-                  child: Text(
-                      _pickFirstNonEmpty([m['away']], fallback: 'الضيف')),
+                child: GestureDetector(
+                  onTap: () => setState(() => _selectedHomeLineup = false),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    decoration: BoxDecoration(
+                      color: !_selectedHomeLineup ? _accent : _card,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: !_selectedHomeLineup ? _accent : _border,
+                      ),
+                    ),
+                    child: Text(
+                      _pickFirstNonEmpty([m['away']], fallback: 'الضيف'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: !_selectedHomeLineup
+                            ? Colors.white
+                            : _muted,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -794,28 +876,113 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         ),
         if (isPredicted)
           const Padding(
-            padding: EdgeInsets.only(bottom: 8),
-            child: Text('تشكيلة متوقعة',
-                style: TextStyle(color: Colors.amber, fontSize: 12)),
+            padding: EdgeInsets.only(bottom: 6),
+            child: Text(
+              'تشكيلة متوقعة',
+              style: TextStyle(color: _gold, fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
           ),
         if (coachName.isNotEmpty)
-          ListTile(
-            leading: _playerAvatar(coachPhoto, radius: 18, iconSize: 18),
-            title: Text(coachName),
-            subtitle: const Text('المدرب'),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: _card,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _border),
+            ),
+            child: Row(
+              children: [
+                _playerAvatar(coachPhoto, radius: 18, iconSize: 18),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      coachName,
+                      style: TextStyle(
+                        color: widget.isDark ? Colors.white : Colors.black87,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const Text(
+                      'المدرب',
+                      style: TextStyle(color: _muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         Expanded(
           child: players.isEmpty
-              ? const Center(child: Text('لا توجد تشكيلة متاحة.'))
-              : ListView.builder(
+              ? const Center(
+                  child: Text(
+                    'لا توجد تشكيلة متاحة.',
+                    style: TextStyle(color: _muted),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
                   itemCount: players.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (_, i) {
                     final p = players[i];
-                    return ListTile(
-                      leading: _playerAvatar(p['photo']?.toString()),
-                      title: Text(p['name']?.toString() ?? 'لاعب'),
-                      subtitle: Text(p['pos']?.toString() ?? ''),
-                      trailing: Text(p['number']?.toString() ?? ''),
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: _card,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _border),
+                      ),
+                      child: Row(
+                        children: [
+                          _playerAvatar(p['photo']?.toString()),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  p['name']?.toString() ?? 'لاعب',
+                                  style: TextStyle(
+                                    color: widget.isDark
+                                        ? Colors.white
+                                        : Colors.black87,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                if ((p['pos']?.toString() ?? '').isNotEmpty)
+                                  Text(
+                                    p['pos']?.toString() ?? '',
+                                    style: const TextStyle(
+                                        color: _muted, fontSize: 12),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if ((p['number']?.toString() ?? '').isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: _accent.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                p['number']?.toString() ?? '',
+                                style: const TextStyle(
+                                  color: _accent,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -824,36 +991,79 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     );
   }
 
-  Widget _buildStatsView(Map<String, dynamic> d, bool isWide) {
+  Widget _buildStatsView(Map<String, dynamic> d) {
     return const Center(
-      child: Text('الإحصائيات غير متوفرة حالياً.',
-          style: TextStyle(color: AppConfig.textGray)),
+      child: Text(
+        'الإحصائيات غير متوفرة حالياً.',
+        style: TextStyle(color: _muted),
+      ),
     );
   }
 
-  Widget _buildH2HView(Map<String, dynamic> d, bool isWide) {
+  Widget _buildH2HView(Map<String, dynamic> d) {
     return const Center(
-      child: Text('المواجهات المباشرة غير متوفرة حالياً.',
-          style: TextStyle(color: AppConfig.textGray)),
+      child: Text(
+        'المواجهات المباشرة غير متوفرة حالياً.',
+        style: TextStyle(color: _muted),
+      ),
     );
   }
 
-  Widget _buildMiniStandingsView(bool isWide) {
+  Widget _buildMiniStandingsView() {
     if (widget.leagueStandings.isEmpty) {
       return const Center(
-        child: Text('جدول الترتيب غير متوفر حالياً.',
-            style: TextStyle(color: AppConfig.textGray)),
+        child: Text(
+          'جدول الترتيب غير متوفر حالياً.',
+          style: TextStyle(color: _muted),
+        ),
       );
     }
-    return ListView.builder(
+    return ListView.separated(
+      padding: const EdgeInsets.all(14),
       itemCount: widget.leagueStandings.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, i) {
         final row = _asMap(widget.leagueStandings[i]);
-        return ListTile(
-          leading: Text('${i + 1}'),
-          title: Text(row['team']?.toString() ?? row['name']?.toString() ?? ''),
-          trailing:
-              Text(row['pts']?.toString() ?? row['points']?.toString() ?? ''),
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: _card,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: _border),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 28,
+                child: Text(
+                  '${i + 1}',
+                  style: TextStyle(
+                    color: i < 4 ? _accent : _muted,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  row['team']?.toString() ?? row['name']?.toString() ?? '',
+                  style: TextStyle(
+                    color: widget.isDark ? Colors.white : Colors.black87,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+              Text(
+                row['pts']?.toString() ?? row['points']?.toString() ?? '0',
+                style: const TextStyle(
+                  color: _gold,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
