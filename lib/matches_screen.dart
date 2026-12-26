@@ -574,11 +574,61 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
   }
 
+  String _effectiveStatus(FootballMatch match) {
+    final raw = match.status.trim().toUpperCase();
+    if (raw == 'HT') return 'HT';
+
+    const finishedCodes = {
+      'FT',
+      'AET',
+      'PEN',
+      'FINISHED',
+      'COMPLETE',
+      'COMPLETED',
+      'FINAL',
+      'CLOSED',
+      'AWARDED',
+    };
+    if (match.isFinished || finishedCodes.contains(raw)) {
+      return 'FT';
+    }
+
+    const liveCodes = {
+      'LIVE',
+      'IN_PLAY',
+      'PAUSED',
+      '1H',
+      '2H',
+      'ET',
+      'BT',
+      'P',
+    };
+    if (match.isLive || liveCodes.contains(raw)) {
+      return 'LIVE';
+    }
+
+    if (const {'PST', 'CANC', 'SUSP', 'TBD'}.contains(raw)) {
+      return raw;
+    }
+
+    final now = DateTime.now();
+    final localMatchDate = match.date.toLocal();
+    final isPastDay = DateTime(localMatchDate.year, localMatchDate.month, localMatchDate.day)
+        .isBefore(DateTime(now.year, now.month, now.day));
+    final hasScores = match.homeScore != null && match.awayScore != null;
+    if (isPastDay && hasScores && raw != 'PST' && raw != 'CANC' && raw != 'SUSP') {
+      return 'FT';
+    }
+
+    return raw.isEmpty ? 'NS' : raw;
+  }
+
   Widget _buildMatchCenter(FootballMatch match) {
     final homeScore = match.homeScore?.toString() ?? '-';
     final awayScore = match.awayScore?.toString() ?? '-';
+    final status = _effectiveStatus(match);
 
-    if (match.status == 'HT') {
+    if (status == 'HT') {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -593,7 +643,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
       );
     }
 
-    if (match.isLive) {
+    if (status == 'LIVE') {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -604,7 +654,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
       );
     }
 
-    if (match.isFinished) {
+    if (status == 'FT') {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -621,11 +671,9 @@ class _MatchesScreenState extends State<MatchesScreen> {
       );
     }
 
-    if (match.status == 'PST' ||
-        match.status == 'CANC' ||
-        match.status == 'SUSP') {
+    if (status == 'PST' || status == 'CANC' || status == 'SUSP') {
       return Text(
-        _statusText(match),
+        _statusText(match, normalizedStatus: status),
         textAlign: TextAlign.center,
         style: const TextStyle(
           color: liveColor,
@@ -767,16 +815,17 @@ class _MatchesScreenState extends State<MatchesScreen> {
     return '$hour:$minute';
   }
 
-  String _statusText(FootballMatch match) {
-    if (match.status == 'HT') return 'استراحة';
+  String _statusText(FootballMatch match, {String? normalizedStatus}) {
+    final status = normalizedStatus ?? _effectiveStatus(match);
+    if (status == 'HT') return 'استراحة';
 
-    if (match.isLive) {
+    if (status == 'LIVE') {
       return match.elapsed != null ? "مباشر ${match.elapsed}'" : 'مباشر';
     }
 
-    if (match.isFinished) return 'انتهت';
+    if (status == 'FT') return 'انتهت';
 
-    switch (match.status) {
+    switch (status) {
       case 'NS':
         return 'لم تبدأ';
       case 'PST':
