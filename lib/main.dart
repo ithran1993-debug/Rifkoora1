@@ -450,15 +450,15 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   String _screenHeaderTitle() {
     switch (_currentIndex) {
       case 0:
-        return 'Live Match';
+        return 'المباريات';
       case 1:
-        return 'Live Score';
+        return 'الترتيب';
       case 2:
-        return 'Leagues';
+        return 'البطولات';
       case 3:
-        return 'Top Scorers';
+        return 'الهدافين';
       case 4:
-        return 'News';
+        return 'الأخبار';
       default:
         return 'RifKoora';
     }
@@ -594,14 +594,14 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
           onTap: (idx) => setState(() => _currentIndex = idx),
           items: [
             const BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home),
-              label: 'Home',
-            ),
-            const BottomNavigationBarItem(
               icon: Icon(Icons.sports_soccer_outlined),
               activeIcon: Icon(Icons.sports_soccer),
-              label: 'Matches',
+              label: 'المباريات',
+            ),
+            const BottomNavigationBarItem(
+              icon: Icon(Icons.format_list_numbered_rtl_outlined),
+              activeIcon: Icon(Icons.format_list_numbered_rtl),
+              label: 'الترتيب',
             ),
             BottomNavigationBarItem(
               icon: Container(
@@ -613,24 +613,24 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  Icons.star_rounded,
+                  Icons.emoji_events_rounded,
                   size: 20,
                   color: _currentIndex == 2
                       ? Colors.white
                       : RifKooraPalette.textMuted,
                 ),
               ),
-              label: '',
+              label: 'البطولات',
+            ),
+            const BottomNavigationBarItem(
+              icon: Icon(Icons.star_outline),
+              activeIcon: Icon(Icons.star),
+              label: 'الهدافين',
             ),
             const BottomNavigationBarItem(
               icon: Icon(Icons.article_outlined),
               activeIcon: Icon(Icons.article),
-              label: 'News',
-            ),
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline),
-              activeIcon: Icon(Icons.person),
-              label: 'Profile',
+              label: 'الأخبار',
             ),
           ],
         ),
@@ -722,7 +722,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Play Live',
+                'مباريات اليوم',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 15,
@@ -746,7 +746,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                         ),
                       ),
                       child: Text(
-                        'LIVE (${liveMatches.length})',
+                        'مباشر (${liveMatches.length})',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
@@ -761,7 +761,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                   GestureDetector(
                     onTap: () => setState(() => _selectedLeagueFilter = null),
                     child: const Text(
-                      'See All',
+                      'الكل',
                       style: TextStyle(
                         fontSize: 12,
                         color: RifKooraPalette.textMuted,
@@ -839,7 +839,15 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   }
 
   Widget _buildWeekDaysStrip() {
-    const daysEn = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const daysAr = [
+      'إثنين',
+      'ثلاثاء',
+      'أربعاء',
+      'خميس',
+      'جمعة',
+      'سبت',
+      'أحد',
+    ];
     final today = DateTime.now();
 
     return SizedBox(
@@ -863,7 +871,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             }),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              width: 56,
+              width: 58,
               decoration: BoxDecoration(
                 color: isSelected
                     ? RifKooraPalette.accentBlue
@@ -874,9 +882,9 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    daysEn[date.weekday - 1],
+                    daysAr[date.weekday - 1],
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w600,
                       color: isSelected
                           ? Colors.white
@@ -905,19 +913,35 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     if (!_isJsonMap(rawMatch)) return const SizedBox.shrink();
     final m = _toJsonMap(rawMatch);
 
-    final status = (m['status'] ?? 'NS').toString().toUpperCase();
+    final rawStatus = (m['status'] ?? m['statusShort'] ?? m['state'] ?? 'NS')
+        .toString()
+        .trim()
+        .toUpperCase();
     final isLive = ApiService.isMatchLive(m);
+    final matchDate = ApiService.getLocalMatchDate(m, _selectedLocalDate);
+    final todayIso = ApiService.toLocalIsoDate(DateTime.now());
+    final isPastDate = matchDate.isNotEmpty && matchDate.compareTo(todayIso) < 0;
+    final hasScore = m['scoreHome'] != null || m['scoreAway'] != null;
+
+    final isFinished = const {
+          'FT',
+          'AET',
+          'PEN',
+          'FINISHED',
+          'COMPLETE',
+          'COMPLETED',
+          'FINAL',
+          'CLOSED',
+        }.contains(rawStatus) ||
+        (!isLive && (hasScore || isPastDate));
+
     final localTime = ApiService.getLocalMatchTime(m);
-    final league = m['league']?.toString() ?? 'Football';
+    final league = m['league']?.toString() ?? 'كرة القدم';
     final minStr = ApiService.computeLiveMinute(m);
 
     final homeScore = m['scoreHome']?.toString() ?? '0';
     final awayScore = m['scoreAway']?.toString() ?? '0';
-    final showScore = isLive ||
-        status == 'FT' ||
-        status == 'AET' ||
-        status == 'PEN' ||
-        status == 'FINISHED';
+    final showScore = isLive || isFinished;
 
     return GestureDetector(
       onTap: () {
@@ -1012,7 +1036,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          minStr.isNotEmpty ? minStr : 'LIVE',
+                          minStr.isNotEmpty ? minStr : 'مباشر',
                           style: const TextStyle(
                             color: Colors.black,
                             fontSize: 11,
@@ -1020,10 +1044,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                           ),
                         ),
                       )
-                    else if (status == 'FT' ||
-                        status == 'AET' ||
-                        status == 'PEN' ||
-                        status == 'FINISHED')
+                    else if (isFinished)
                       Text(
                         'انتهت',
                         style: TextStyle(
@@ -1151,7 +1172,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                       Expanded(
                         flex: 6,
                         child: Text(
-                          'Team',
+                          'الفريق',
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 12,
@@ -1161,7 +1182,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                       ),
                       SizedBox(
                         width: 30,
-                        child: Text('P',
+                        child: Text('لعب',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                                 fontSize: 11.5,
@@ -1170,16 +1191,16 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                       ),
                       SizedBox(
                         width: 48,
-                        child: Text('F/A',
+                        child: Text('له/عليه',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w700,
                                 color: RifKooraPalette.textMuted)),
                       ),
                       SizedBox(
                         width: 36,
-                        child: Text('PTS',
+                        child: Text('نقاط',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                                 fontSize: 12,
@@ -1596,7 +1617,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
       );
     }
 
-    const chips = ['الكل', 'Match', 'Transfers', 'Top News'];
+    const chips = ['الكل', 'مباريات', 'انتقالات', 'الأكثر قراءة'];
     final filteredNews = _selectedNewsChip == 'الكل'
         ? _news
         : _news.where((raw) {
@@ -1653,7 +1674,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'RifKoora Short',
+                'أخبار سريعة',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 15,
@@ -1661,7 +1682,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                 ),
               ),
               const Text(
-                'See All',
+                'عرض الكل',
                 style: TextStyle(
                     fontSize: 12, color: RifKooraPalette.textMuted),
               ),
@@ -1737,7 +1758,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
           ),
           const SizedBox(height: 18),
           Text(
-            'Top news',
+            'أبرز الأخبار',
             style: TextStyle(
               fontWeight: FontWeight.w800,
               fontSize: 15,
@@ -1806,7 +1827,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                                     fontSize: 11.5),
                               ),
                               Text(
-                                '$commentsCount • Details',
+                                '$commentsCount • التفاصيل',
                                 style: const TextStyle(
                                   color: RifKooraPalette.gold,
                                   fontSize: 11.5,
