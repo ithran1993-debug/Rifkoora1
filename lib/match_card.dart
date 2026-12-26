@@ -28,9 +28,64 @@ class MatchCard extends StatelessWidget {
     this.onTap,
   });
 
+  String _normalizedStatus() {
+    final raw = status.trim().toUpperCase();
+    if (const {
+      'FT',
+      'AET',
+      'PEN',
+      'FINISHED',
+      'COMPLETE',
+      'COMPLETED',
+      'FINAL',
+      'CLOSED',
+      'انتهت',
+    }.contains(raw)) {
+      return 'FT';
+    }
+    if (isLive ||
+        const {
+          'LIVE',
+          'IN_PLAY',
+          'PAUSED',
+          'HT',
+          '1H',
+          '2H',
+          'ET',
+          'BT',
+          'P',
+          'مباشر',
+        }.contains(raw)) {
+      return 'LIVE';
+    }
+    if (const {'NS', 'SCHEDULED', 'TBD', 'لم تبدأ'}.contains(raw)) {
+      return 'NS';
+    }
+    return raw;
+  }
+
+  String _statusLabel(String normalized) {
+    switch (normalized) {
+      case 'LIVE':
+        return status.trim().isNotEmpty ? status.trim() : 'مباشر';
+      case 'FT':
+        return 'انتهت';
+      case 'NS':
+        return time.trim().isNotEmpty ? time.trim() : 'لم تبدأ';
+      default:
+        return status.trim().isNotEmpty ? status.trim() : time.trim();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final normalized = _normalizedStatus();
+    final showLiveBadge = isLive || normalized == 'LIVE';
+    final hasScore = homeScore.trim().isNotEmpty && awayScore.trim().isNotEmpty;
+    final centerTopText = (normalized == 'NS' && !hasScore)
+        ? (time.trim().isNotEmpty ? time.trim() : 'لم تبدأ')
+        : '${homeScore.trim().isEmpty ? '0' : homeScore.trim()} - ${awayScore.trim().isEmpty ? '0' : awayScore.trim()}';
 
     final cardContent = Container(
       margin: const EdgeInsets.symmetric(
@@ -39,14 +94,10 @@ class MatchCard extends StatelessWidget {
       ),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark
-            ? const Color(0xFF161B22)
-            : Colors.white,
+        color: isDark ? const Color(0xFF161B22) : Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isDark
-              ? const Color(0xFF30363D)
-              : const Color(0xFFE5E7EB),
+          color: isDark ? const Color(0xFF30363D) : const Color(0xFFE5E7EB),
         ),
       ),
       child: Column(
@@ -71,7 +122,7 @@ class MatchCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (isLive)
+              if (showLiveBadge)
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 9,
@@ -104,7 +155,7 @@ class MatchCard extends StatelessWidget {
               Column(
                 children: [
                   Text(
-                    '$homeScore - $awayScore',
+                    centerTopText,
                     textDirection: TextDirection.ltr,
                     style: const TextStyle(
                       fontSize: 23,
@@ -113,10 +164,10 @@ class MatchCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    status.isNotEmpty ? status : time,
+                    _statusLabel(normalized),
                     style: TextStyle(
                       fontSize: 11,
-                      color: isLive
+                      color: showLiveBadge
                           ? const Color(0xFFE53935)
                           : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -133,9 +184,7 @@ class MatchCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Divider(
-            color: isDark
-                ? const Color(0xFF30363D)
-                : const Color(0xFFE5E7EB),
+            color: isDark ? const Color(0xFF30363D) : const Color(0xFFE5E7EB),
             height: 1,
           ),
           const SizedBox(height: 10),
