@@ -161,14 +161,14 @@ class ApiService {
         .trim();
     if (raw.isEmpty) return '';
     if (raw.startsWith('//')) return 'https:$raw';
-    if (raw.startsWith('/')) return '${AppConfig.baseUrl}${raw.substring(1)}';
+    if (raw.startsWith('/')) return '\( {AppConfig.baseUrl} \){raw.substring(1)}';
     if (!raw.startsWith('http')) return '${AppConfig.baseUrl}$raw';
     return raw;
   }
 
-  static Future> fetchAppData() async {
+  static Future<Map<dynamic, dynamic>> fetchAppData() async {
     final uri = Uri.parse(
-      '${AppConfig.dataUrl}?t=${DateTime.now().millisecondsSinceEpoch}',
+      '\( {AppConfig.dataUrl}?t= \){DateTime.now().millisecondsSinceEpoch}',
     );
     final response = await http.get(uri).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
@@ -213,7 +213,7 @@ class ApiService {
     try {
       final parts = todayIso.split('-');
       if (parts.length != 3) return false;
-      final dateParam = '${parts[2]}/${parts[1]}/${parts[0]}';
+      final dateParam = '\( {parts[2]}/ \){parts[1]}/${parts[0]}';
       final uri =
           Uri.parse('${AppConfig.proxyBaseUrl}/365/today?date=$dateParam');
       final res = await http.get(uri).timeout(const Duration(seconds: 12));
@@ -273,9 +273,9 @@ class ApiService {
     }
   }
 
-  static List> _extractStatsList(dynamic rawStats) {
-    if (rawStats is! List) return >[];
-    final out = >[];
+  static List<Map<String, dynamic>> _extractStatsList(dynamic rawStats) {
+    if (rawStats is! List) return <Map<String, dynamic>>[];
+    final out = <Map<String, dynamic>>[];
     for (final s in rawStats) {
       final sMap = _asMap(s);
       if (sMap == null) continue;
@@ -301,7 +301,7 @@ class ApiService {
     return out;
   }
 
-  static List> _extractH2hList(
+  static List<Map<String, dynamic>> _extractH2hList(
     dynamic json,
     dynamic g,
     dynamic currentMatch,
@@ -325,7 +325,7 @@ class ApiService {
     }
 
     if (rawH2h.isNotEmpty) {
-      final result = >[];
+      final result = <Map<String, dynamic>>[];
       for (final hg in rawH2h.take(8)) {
         final hgMap = _asMap(hg);
         if (hgMap == null) continue;
@@ -368,7 +368,7 @@ class ApiService {
       }).toList();
     }
 
-    return >[];
+    return <Map<String, dynamic>>[];
   }
 
   static Future<void> fetchSingleMatchDetails(dynamic m) async {
@@ -450,7 +450,7 @@ class ApiService {
       final rawEvents =
           g['events'] is List ? g['events'] as List : <dynamic>[];
       final scorersIds = <dynamic>{};
-      final mappedEvents = >[];
+      final mappedEvents = <Map<String, dynamic>>[];
 
       for (final e in rawEvents) {
         final eMap = _asMap(e);
@@ -485,9 +485,10 @@ class ApiService {
         });
       }
 
-      List> mappedStats =
+      List<Map<String, dynamic>> mappedStats =
           _extractStatsList(g['statistics'] ?? jsonMap?['statistics']);
-      List> mappedH2h = _extractH2hList(jsonMap, g, mMap);
+      List<Map<String, dynamic>> mappedH2h =
+          _extractH2hList(jsonMap, g, mMap);
 
       if (mappedStats.isEmpty) {
         try {
@@ -531,8 +532,8 @@ class ApiService {
             ? lineupObj['members'] as List
             : <dynamic>[];
 
-        final starters = >[];
-        final bench = >[];
+        final starters = <Map<String, dynamic>>[];
+        final bench = <Map<String, dynamic>>[];
         Map<String, dynamic>? coach;
 
         final rawCoach = _asMap(lineupObj['coach']) ??
