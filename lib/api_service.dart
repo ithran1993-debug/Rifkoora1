@@ -10,6 +10,45 @@ class ApiService {
     return null;
   }
 
+  static int? _tryParseInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString().trim());
+  }
+
+  static void _applyScoreFallbacks(Map<dynamic, dynamic> mMap) {
+    int? home = _tryParseInt(mMap['scoreHome'] ?? mMap['homeScore']);
+    int? away = _tryParseInt(mMap['scoreAway'] ?? mMap['awayScore']);
+
+    final goals = _asMap(mMap['goals']);
+    if (goals != null) {
+      home ??= _tryParseInt(goals['home']);
+      away ??= _tryParseInt(goals['away']);
+    }
+
+    final score = _asMap(mMap['score']);
+    if (score != null) {
+      home ??= _tryParseInt(score['home']);
+      away ??= _tryParseInt(score['away']);
+      final ft = _asMap(score['fullTime']);
+      if (ft != null) {
+        home ??= _tryParseInt(ft['home']);
+        away ??= _tryParseInt(ft['away']);
+      }
+    }
+
+    final details = _asMap(mMap['details']);
+    final dScore = _asMap(details?['score']);
+    if (dScore != null) {
+      home ??= _tryParseInt(dScore['home'] ?? dScore['scoreHome']);
+      away ??= _tryParseInt(dScore['away'] ?? dScore['scoreAway']);
+    }
+
+    if (home != null) mMap['scoreHome'] = home;
+    if (away != null) mMap['scoreAway'] = away;
+  }
+
   static DateTime? parseMatchStart(dynamic m) {
     final map = _asMap(m);
     if (map == null) return null;
@@ -145,7 +184,13 @@ class ApiService {
       }
 
       if (dataMap['matches'] is List) {
-        _cachedAllMatches = dataMap['matches'] as List;
+        final matchesList = dataMap['matches'] as List;
+        for (final rawMatch in matchesList) {
+          if (rawMatch is Map) {
+            _applyScoreFallbacks(rawMatch);
+          }
+        }
+        _cachedAllMatches = matchesList;
       }
       return dataMap;
     } catch (_) {
@@ -155,6 +200,12 @@ class ApiService {
 
   static Future pollLiveMatchesFrom365(List matches, String todayIso) async {
     _cachedAllMatches = matches;
+    for (final rawMatch in matches) {
+      if (rawMatch is Map) {
+        _applyScoreFallbacks(rawMatch);
+      }
+    }
+
     final hasToday = matches.any(
       (m) => m is Map && getLocalMatchDate(m, todayIso) == todayIso,
     );
@@ -318,26 +369,28 @@ class ApiService {
   }
 
   static Future fetchSingleMatchDetails(dynamic m) async {
-    final mMap = _asMap(m);
-    if (mMap == null) return;
+    if (m is! Map) return;
+    final mMap = m;
+    _applyScoreFallbacks(mMap);
 
     final id = mMap['id']?.toString();
     if (id == null || id.isEmpty) return;
 
     final existingDetails = _asMap(mMap['details']) ?? {};
-    final hasManualEvents = existingDetails['events'] is List &&
-        (existingDetails['events'] as List).isNotEmpty;
-    final hasManualStats = existingDetails['stats'] is List &&
-        (existingDetails['stats'] as List).isNotEmpty;
-    final hasManualH2h = existingDetails['h2h'] is List &&
-        (existingDetails['h2h'] as List).isNotEmpty;
     final existingLineups = _asMap(existingDetails['lineups']);
     final existingHomeLineup = _asMap(existingLineups?['home']);
     final hasManualLineups = existingHomeLineup != null &&
-        (existingHomeLineup['starters'] as List?)?.isNotEmpty == true;
+        ((existingHomeLineup['starters'] as List?)?.isNotEmpty == true ||
+            (existingHomeLineup['startXI'] as List?)?.isNotEmpty == true);
 
-    if ((hasManualEvents || hasManualStats || hasManualLineups || hasManualH2h) &&
-        (mMap['status'] ?? 'NS').toString().toUpperCase() != 'LIVE') {
+    final statusUpper = (mMap['status'] ?? 'NS').toString().toUpperCase();
+    final isFinishedOrLive = statusUpper == 'LIVE' ||
+        statusUpper == 'FT' ||
+        statusUpper == 'FINISHED' ||
+        statusUpper == 'AET' ||
+        statusUpper == 'PEN';
+
+    if (hasManualLineups && statusUpper != 'LIVE') {
       return;
     }
 
@@ -467,7 +520,7 @@ class ApiService {
       }
 
       Map parseLineupData(Map comp) {
-        final lineupObj = _asMap(comp['lineups']) ?? {};
+        final lineupObj = _asMap(comp['lineups']) ?? comp;
         final formation = lineupObj['formation']?.toString() ?? '';
         final members =
             lineupObj['members'] is List ? lineupObj['members'] as List : [];
@@ -565,14 +618,23 @@ class ApiService {
           }
         }
 
+        if (starters.isEmpty && lineupObj['starters'] is List) {
+          starters.addAll(lineupObj['starters'] as List);
+        }
+        if (bench.isEmpty && lineupObj['bench'] is List) {
+          bench.addAll(lineupObj['bench'] as List);
+        }
+
         starters.sort((a, b) {
-          final posA = (a['position'] as int?) ?? 9;
-          final posB = (b['position'] as int?) ?? 9;
+          final aMap = _asMap(a) ?? const {};
+          final bMap = _asMap(b) ?? const {};
+          final posA = (aMap['position'] as int?) ?? 9;
+          final posB = (bMap['position'] as int?) ?? 9;
           if (posA != posB && posA > 0 && posB > 0) {
             return posA.compareTo(posB);
           }
-          final yA = (a['pitchY'] as num?) ?? 0;
-          final yB = (b['pitchY'] as num?) ?? 0;
+          final yA = (aMap['pitchY'] as num?) ?? 0;
+          final yB = (bMap['pitchY'] as num?) ?? 0;
           return yA.compareTo(yB);
         });
 
@@ -584,8 +646,28 @@ class ApiService {
         };
       }
 
-      final parsedHomeLineup = parseLineupData(homeComp);
-      final parsedAwayLineup = parseLineupData(awayComp);
+      var parsedHomeLineup = parseLineupData(homeComp);
+      var parsedAwayLineup = parseLineupData(awayComp);
+
+      if ((parsedHomeLineup['starters'] as List).isEmpty && isFinishedOrLive) {
+        try {
+          final lineupsUri =
+              Uri.parse('${AppConfig.proxyBaseUrl}/365/lineups?id=$id');
+          final lRes =
+              await http.get(lineupsUri).timeout(const Duration(seconds: 8));
+          if (lRes.statusCode == 200) {
+            final lDecoded =
+                jsonDecode(utf8.decode(lRes.bodyBytes, allowMalformed: true));
+            final lMap = _asMap(lDecoded) ?? {};
+            final lHome =
+                _asMap(lMap['home']) ?? _asMap(lMap['homeTeam']) ?? {};
+            final lAway =
+                _asMap(lMap['away']) ?? _asMap(lMap['awayTeam']) ?? {};
+            if (lHome.isNotEmpty) parsedHomeLineup = parseLineupData(lHome);
+            if (lAway.isNotEmpty) parsedAwayLineup = parseLineupData(lAway);
+          }
+        } catch (_) {}
+      }
 
       mMap['details'] = {
         'stadium': venue.isNotEmpty ? venue : (existingDetails['stadium'] ?? ''),
