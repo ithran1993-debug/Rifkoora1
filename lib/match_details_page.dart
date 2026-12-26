@@ -741,7 +741,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       MapEntry(
         'الملعب',
         _pickFirstNonEmpty(
-          [info['venue'], info['stadium'], m['venue'], d['venue']],
+          [info['venue'], info['stadium'], m['venue'], m['stadium'], d['venue'], d['stadium']],
           fallback: 'غير متوفر',
         ),
       ),
@@ -807,8 +807,13 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     final teamData = _extractTeamLineup(lineups, _selectedHomeLineup);
     final players = _extractMapsByKeys(
       teamData,
-      const ['startXI', 'startingXI', 'lineup', 'players'],
+      const ['starters', 'startXI', 'startingXI', 'lineup', 'players'],
     );
+    final bench = _extractMapsByKeys(
+      teamData,
+      const ['bench', 'substitutes', 'subs'],
+    );
+    final formation = _pickFirstNonEmpty([teamData['formation']]);
     final coachName = _extractCoachName(teamData, lineups);
     final coachPhoto = _extractCoachPhoto(teamData, lineups);
 
@@ -834,9 +839,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                       _pickFirstNonEmpty([m['home']], fallback: 'المضيف'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: _selectedHomeLineup
-                            ? Colors.white
-                            : _muted,
+                        color: _selectedHomeLineup ? Colors.white : _muted,
                         fontWeight: FontWeight.w700,
                         fontSize: 13.5,
                       ),
@@ -861,9 +864,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                       _pickFirstNonEmpty([m['away']], fallback: 'الضيف'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: !_selectedHomeLineup
-                            ? Colors.white
-                            : _muted,
+                        color: !_selectedHomeLineup ? Colors.white : _muted,
                         fontWeight: FontWeight.w700,
                         fontSize: 13.5,
                       ),
@@ -874,12 +875,19 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             ],
           ),
         ),
-        if (isPredicted)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 6),
+        if (formation.isNotEmpty || isPredicted)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
             child: Text(
-              'تشكيلة متوقعة',
-              style: TextStyle(color: _gold, fontSize: 12.5, fontWeight: FontWeight.w600),
+              [
+                if (formation.isNotEmpty) 'الخطة: $formation',
+                if (isPredicted) 'تشكيلة متوقعة',
+              ].join(' • '),
+              style: const TextStyle(
+                color: _gold,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         if (coachName.isNotEmpty)
@@ -916,96 +924,258 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             ),
           ),
         Expanded(
-          child: players.isEmpty
+          child: (players.isEmpty && bench.isEmpty)
               ? const Center(
                   child: Text(
                     'لا توجد تشكيلة متاحة.',
                     style: TextStyle(color: _muted),
                   ),
                 )
-              : ListView.separated(
+              : ListView(
                   padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
-                  itemCount: players.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (_, i) {
-                    final p = players[i];
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: _card,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: _border),
-                      ),
-                      child: Row(
-                        children: [
-                          _playerAvatar(p['photo']?.toString()),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  p['name']?.toString() ?? 'لاعب',
-                                  style: TextStyle(
-                                    color: widget.isDark
-                                        ? Colors.white
-                                        : Colors.black87,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                if ((p['pos']?.toString() ?? '').isNotEmpty)
-                                  Text(
-                                    p['pos']?.toString() ?? '',
-                                    style: const TextStyle(
-                                        color: _muted, fontSize: 12),
-                                  ),
-                              ],
-                            ),
+                  children: [
+                    if (players.isNotEmpty) ...[
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          'التشكيلة الأساسية',
+                          style: TextStyle(
+                            color: _gold,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
                           ),
-                          if ((p['number']?.toString() ?? '').isNotEmpty)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: _accent.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                p['number']?.toString() ?? '',
-                                style: const TextStyle(
-                                  color: _accent,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
-                    );
-                  },
+                      ...players.map((p) => _buildPlayerTile(p)),
+                    ],
+                    if (bench.isNotEmpty) ...[
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        child: Text(
+                          'البدلاء',
+                          style: TextStyle(
+                            color: _muted,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      ...bench.map((p) => _buildPlayerTile(p)),
+                    ],
+                  ],
                 ),
         ),
       ],
     );
   }
 
-  Widget _buildStatsView(Map<String, dynamic> d) {
-    return const Center(
-      child: Text(
-        'الإحصائيات غير متوفرة حالياً.',
-        style: TextStyle(color: _muted),
+  Widget _buildPlayerTile(Map<String, dynamic> p) {
+    final rating = (p['rating'] ?? '').toString().trim();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _border),
+      ),
+      child: Row(
+        children: [
+          _playerAvatar(p['photo']?.toString()),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p['name']?.toString() ?? 'لاعب',
+                  style: TextStyle(
+                    color: widget.isDark ? Colors.white : Colors.black87,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+                if (rating.isNotEmpty && rating != 'null')
+                  Text(
+                    'التقييم: $rating',
+                    style: const TextStyle(color: _muted, fontSize: 11.5),
+                  )
+                else if ((p['pos']?.toString() ?? '').isNotEmpty)
+                  Text(
+                    p['pos']?.toString() ?? '',
+                    style: const TextStyle(color: _muted, fontSize: 12),
+                  ),
+              ],
+            ),
+          ),
+          if ((p['number']?.toString() ?? '').isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: _accent.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                p['number']?.toString() ?? '',
+                style: const TextStyle(
+                  color: _accent,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 
+  Widget _buildStatsView(Map<String, dynamic> d) {
+    final stats = _asList(d['stats']).whereType<Map>().map(_asMap).toList();
+    if (stats.isEmpty) {
+      return const Center(
+        child: Text(
+          'الإحصائيات غير متوفرة حالياً.',
+          style: TextStyle(color: _muted),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      itemCount: stats.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (_, i) {
+        final s = stats[i];
+        final title = _pickFirstNonEmpty([s['title'], s['name']], fallback: 'إحصائية');
+        final homeVal = _pickFirstNonEmpty([s['home'], s['homeValue']], fallback: '0');
+        final awayVal = _pickFirstNonEmpty([s['away'], s['awayValue']], fallback: '0');
+
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: widget.isDark ? _card : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: widget.isDark ? _border : AppConfig.borderColor),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 48,
+                child: Text(
+                  homeVal,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: widget.isDark ? Colors.white : Colors.black87,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: _muted, fontSize: 12.5),
+                ),
+              ),
+              SizedBox(
+                width: 48,
+                child: Text(
+                  awayVal,
+                  textAlign: TextAlign.left,
+                  style: TextStyle(
+                    color: widget.isDark ? Colors.white : Colors.black87,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildH2HView(Map<String, dynamic> d) {
-    return const Center(
-      child: Text(
-        'المواجهات المباشرة غير متوفرة حالياً.',
-        style: TextStyle(color: _muted),
-      ),
+    final h2h = _asList(d['h2h']).whereType<Map>().map(_asMap).toList();
+    if (h2h.isEmpty) {
+      return const Center(
+        child: Text(
+          'المواجهات المباشرة غير متوفرة حالياً.',
+          style: TextStyle(color: _muted),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      itemCount: h2h.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (_, i) {
+        final item = h2h[i];
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: widget.isDark ? _card : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: widget.isDark ? _border : AppConfig.borderColor),
+          ),
+          child: Column(
+            children: [
+              if ((item['date'] ?? '').toString().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    item['date'].toString(),
+                    style: const TextStyle(color: _muted, fontSize: 11),
+                  ),
+                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      item['home']?.toString() ?? '',
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: widget.isDark ? Colors.white : Colors.black87,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      '${item['scoreHome'] ?? 0} - ${item['scoreAway'] ?? 0}',
+                      style: const TextStyle(
+                        color: _accent,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      item['away']?.toString() ?? '',
+                      textAlign: TextAlign.left,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: widget.isDark ? Colors.white : Colors.black87,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
