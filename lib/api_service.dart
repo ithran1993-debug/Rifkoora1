@@ -527,8 +527,9 @@ class ApiService {
       Map<String, dynamic> parseLineupData(Map<dynamic, dynamic> comp) {
         final lineupObj = _asMap(comp['lineups']) ?? comp;
         final formation = lineupObj['formation']?.toString() ?? '';
-        final members =
-            lineupObj['members'] is List ? lineupObj['members'] as List : <dynamic>[];
+        final members = lineupObj['members'] is List
+            ? lineupObj['members'] as List
+            : <dynamic>[];
 
         final starters = >[];
         final bench = >[];
@@ -672,10 +673,12 @@ class ApiService {
             final lDecoded =
                 jsonDecode(utf8.decode(lRes.bodyBytes, allowMalformed: true));
             final lMap = _asMap(lDecoded) ?? <dynamic, dynamic>{};
-            final lHome =
-                _asMap(lMap['home']) ?? _asMap(lMap['homeTeam']) ?? <dynamic, dynamic>{};
-            final lAway =
-                _asMap(lMap['away']) ?? _asMap(lMap['awayTeam']) ?? <dynamic, dynamic>{};
+            final lHome = _asMap(lMap['home']) ??
+                _asMap(lMap['homeTeam']) ??
+                <dynamic, dynamic>{};
+            final lAway = _asMap(lMap['away']) ??
+                _asMap(lMap['awayTeam']) ??
+                <dynamic, dynamic>{};
             if (lHome.isNotEmpty) parsedHomeLineup = parseLineupData(lHome);
             if (lAway.isNotEmpty) parsedAwayLineup = parseLineupData(lAway);
           }
