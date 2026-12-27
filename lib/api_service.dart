@@ -168,8 +168,37 @@ class ApiService {
     return raw;
   }
 
-  // تم إصلاح نوع الإرجاع هنا
-  static Future<Map<dynamic, dynamic>> fetchAppData() async {
+  static String _resolveLineupType({
+    required String statusUpper,
+    required Map<dynamic, dynamic> comp,
+    required Map<dynamic, dynamic> lineupObj,
+    required List<JsonMap> starters,
+  }) {
+    final isStartedOrFinished = const [
+      'LIVE',
+      '1H',
+      '2H',
+      'HT',
+      'ET',
+      'PEN',
+      'FT',
+      'FINISHED',
+      'AET',
+    ].contains(statusUpper);
+
+    final explicitConfirmed = (lineupObj['isConfirmed'] == true) ||
+        (lineupObj['confirmed'] == true) ||
+        (comp['lineupConfirmed'] == true) ||
+        (lineupObj['status']?.toString().toUpperCase() == 'CONFIRMED') ||
+        (lineupObj['type']?.toString().toLowerCase() == 'confirmed');
+
+    if (isStartedOrFinished || explicitConfirmed) {
+      return 'confirmed';
+    }
+    return starters.isNotEmpty ? 'predicted' : 'none';
+  }
+
+  static Future> fetchAppData() async {
     final uri = Uri.parse(
       '${AppConfig.dataUrl}?t=${DateTime.now().millisecondsSinceEpoch}',
     );
@@ -384,18 +413,21 @@ class ApiService {
     final existingDetails = _asMap(mMap['details']) ?? <dynamic, dynamic>{};
     final existingLineups = _asMap(existingDetails['lineups']);
     final existingHomeLineup = _asMap(existingLineups?['home']);
-    final hasManualLineups = existingHomeLineup != null &&
-        ((existingHomeLineup['starters'] as List?)?.isNotEmpty == true ||
-            (existingHomeLineup['startXI'] as List?)?.isNotEmpty == true);
+    final existingHomeConfirmed = existingHomeLineup?['isConfirmed'] == true;
 
     final statusUpper = (mMap['status'] ?? 'NS').toString().toUpperCase();
-    final isFinishedOrLive = statusUpper == 'LIVE' ||
+    final allowRatings = statusUpper == 'LIVE' ||
+        statusUpper == '1H' ||
+        statusUpper == '2H' ||
+        statusUpper == 'HT' ||
+        statusUpper == 'ET' ||
+        statusUpper == 'PEN' ||
         statusUpper == 'FT' ||
         statusUpper == 'FINISHED' ||
-        statusUpper == 'AET' ||
-        statusUpper == 'PEN';
+        statusUpper == 'AET';
 
-    if (hasManualLineups && statusUpper != 'LIVE') {
+    // إذا كانت التشكيلة مؤكدة مسبقاً والمباراة لم تبدأ بعد، نحافظ عليها
+    if (existingHomeConfirmed && !allowRatings) {
       return;
     }
 
@@ -427,6 +459,18 @@ class ApiService {
           mMap['minute'] = g['gameTimeDisplay']?.toString() ?? mMap['minute'];
         }
       }
+
+      final effectiveStatusUpper =
+          (mMap['status'] ?? statusUpper).toString().toUpperCase();
+      final effectiveAllowRatings = effectiveStatusUpper == 'LIVE' ||
+          effectiveStatusUpper == '1H' ||
+          effectiveStatusUpper == '2H' ||
+          effectiveStatusUpper == 'HT' ||
+          effectiveStatusUpper == 'ET' ||
+          effectiveStatusUpper == 'PEN' ||
+          effectiveStatusUpper == 'FT' ||
+          effectiveStatusUpper == 'FINISHED' ||
+          effectiveStatusUpper == 'AET';
 
       final venueMap = _asMap(g['venue']);
       final venue = venueMap?['name']?.toString() ?? '';
@@ -565,6 +609,15 @@ class ApiService {
           }
         }
 
+        final lineupType = _resolveLineupType(
+          statusUpper: effectiveStatusUpper,
+          comp: comp,
+          lineupObj: lineupObj,
+          starters: starters,
+        );
+        final isConfirmed = lineupType == 'confirmed';
+        final canShowRatings = effectiveAllowRatings && isConfirmed;
+
         for (final p in members) {
           final pMap = _asMap(p);
           if (pMap == null) continue;
@@ -574,8 +627,9 @@ class ApiService {
               info['name']?.toString() ?? (pMap['name']?.toString() ?? '');
           final jersey = pMap['jerseyNumber']?.toString() ??
               (info['jerseyNumber']?.toString() ?? '');
-          final rating =
+          final rawRating =
               pMap['ranking']?.toString() ?? pMap['rating']?.toString() ?? '';
+          final rating = canShowRatings ? rawRating : '';
 
           int pos = 0;
           final pPos = pMap['position'];
@@ -630,7 +684,9 @@ class ApiService {
           for (final s in (lineupObj['starters'] as List)) {
             final sMap = _asMap(s);
             if (sMap != null) {
-              starters.add(sMap.map((k, v) => MapEntry(k.toString(), v)));
+              final mapped = sMap.map((k, v) => MapEntry(k.toString(), v));
+              if (!canShowRatings) mapped['rating'] = '';
+              starters.add(mapped);
             }
           }
         }
@@ -638,7 +694,9 @@ class ApiService {
           for (final b in (lineupObj['bench'] as List)) {
             final bMap = _asMap(b);
             if (bMap != null) {
-              bench.add(bMap.map((k, v) => MapEntry(k.toString(), v)));
+              final mapped = bMap.map((k, v) => MapEntry(k.toString(), v));
+              if (!canShowRatings) mapped['rating'] = '';
+              bench.add(mapped);
             }
           }
         }
@@ -654,18 +712,32 @@ class ApiService {
           return yA.compareTo(yB);
         });
 
+        final resolvedType = _resolveLineupType(
+          statusUpper: effectiveStatusUpper,
+          comp: comp,
+          lineupObj: lineupObj,
+          starters: starters,
+        );
+
         return {
           'formation': formation,
           'starters': starters,
           'bench': bench,
           'coach': coach,
+          'lineupType': resolvedType,
+          'isConfirmed': resolvedType == 'confirmed',
+          'labelAr': resolvedType == 'confirmed'
+              ? 'التشكيلة الأساسية'
+              : (resolvedType == 'predicted'
+                  ? 'التشكيلة المتوقعة'
+                  : 'التشكيلة غير متاحة'),
         };
       }
 
       var parsedHomeLineup = parseLineupData(homeComp);
       var parsedAwayLineup = parseLineupData(awayComp);
 
-      if ((parsedHomeLineup['starters'] as List).isEmpty && isFinishedOrLive) {
+      if ((parsedHomeLineup['starters'] as List).isEmpty) {
         try {
           final lineupsUri =
               Uri.parse('${AppConfig.proxyBaseUrl}/365/lineups?id=$id');
@@ -675,16 +747,40 @@ class ApiService {
             final lDecoded =
                 jsonDecode(utf8.decode(lRes.bodyBytes, allowMalformed: true));
             final lMap = _asMap(lDecoded) ?? <dynamic, dynamic>{};
-            final lHome = _asMap(lMap['home']) ??
-                _asMap(lMap['homeTeam']) ??
+            final root = _asMap(lMap['data']) ?? lMap;
+            final lineupsNode = _asMap(root['lineups']) ?? root;
+            final lHome = _asMap(lineupsNode['home']) ??
+                _asMap(lineupsNode['homeTeam']) ??
+                _asMap(lMap['home']) ??
                 <dynamic, dynamic>{};
-            final lAway = _asMap(lMap['away']) ??
-                _asMap(lMap['awayTeam']) ??
+            final lAway = _asMap(lineupsNode['away']) ??
+                _asMap(lineupsNode['awayTeam']) ??
+                _asMap(lMap['away']) ??
                 <dynamic, dynamic>{};
             if (lHome.isNotEmpty) parsedHomeLineup = parseLineupData(lHome);
             if (lAway.isNotEmpty) parsedAwayLineup = parseLineupData(lAway);
           }
         } catch (_) {}
+      }
+
+      final newStartersEmpty = (parsedHomeLineup['starters'] as List).isEmpty;
+      final newIsConfirmed = parsedHomeLineup['isConfirmed'] == true;
+
+      JsonMap resolvedLineups;
+      if (!newStartersEmpty && (newIsConfirmed || !existingHomeConfirmed)) {
+        resolvedLineups = <String, dynamic>{
+          'home': parsedHomeLineup,
+          'away': parsedAwayLineup,
+        };
+      } else if (existingLineups != null) {
+        resolvedLineups = existingLineups.map(
+          (k, v) => MapEntry(k.toString(), v),
+        );
+      } else {
+        resolvedLineups = <String, dynamic>{
+          'home': parsedHomeLineup,
+          'away': parsedAwayLineup,
+        };
       }
 
       mMap['details'] = <String, dynamic>{
@@ -702,16 +798,7 @@ class ApiService {
         'h2h': mappedH2h.isNotEmpty
             ? mappedH2h
             : (existingDetails['h2h'] ?? <dynamic>[]),
-        'lineups': (parsedHomeLineup['starters'] as List).isNotEmpty
-            ? <String, dynamic>{
-                'home': parsedHomeLineup,
-                'away': parsedAwayLineup,
-              }
-            : (existingDetails['lineups'] ??
-                <String, dynamic>{
-                  'home': parsedHomeLineup,
-                  'away': parsedAwayLineup,
-                }),
+        'lineups': resolvedLineups,
       };
     } catch (_) {}
   }
