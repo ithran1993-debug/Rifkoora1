@@ -168,7 +168,8 @@ class ApiService {
     return raw;
   }
 
-  static Future> fetchAppData() async {
+  // تم إصلاح نوع الإرجاع هنا
+  static Future<Map<dynamic, dynamic>> fetchAppData() async {
     final uri = Uri.parse(
       '${AppConfig.dataUrl}?t=${DateTime.now().millisecondsSinceEpoch}',
     );
