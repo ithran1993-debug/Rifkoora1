@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'app_config.dart';
 
+typedef JsonMap = Map<String, dynamic>;
+
 class ApiService {
   static List<dynamic> _cachedAllMatches = <dynamic>[];
 
@@ -227,8 +229,7 @@ class ApiService {
           : const <dynamic>[];
       if (games.isEmpty) return false;
 
-      final Map<String, Map<dynamic, dynamic>> gameMap =
-          <String, Map<dynamic, dynamic>>{};
+      final Map<String, Map<dynamic, dynamic>> gameMap = {};
       for (final g in games) {
         final gMap = _asMap(g);
         if (gMap != null && gMap['id'] != null) {
@@ -273,9 +274,9 @@ class ApiService {
     }
   }
 
-  static List> _extractStatsList(dynamic rawStats) {
-    if (rawStats is! List) return >[];
-    final out = >[];
+  static List<JsonMap> _extractStatsList(dynamic rawStats) {
+    if (rawStats is! List) return [];
+    final List<JsonMap> out = [];
     for (final s in rawStats) {
       final sMap = _asMap(s);
       if (sMap == null) continue;
@@ -283,7 +284,7 @@ class ApiService {
         for (final sub in (sMap['statistics'] as List)) {
           final subMap = _asMap(sub);
           if (subMap != null) {
-            out.add(<String, dynamic>{
+            out.add({
               'title': subMap['name'] ?? subMap['title'] ?? '',
               'home': subMap['homeValue'] ?? subMap['home'] ?? '0',
               'away': subMap['awayValue'] ?? subMap['away'] ?? '0',
@@ -291,7 +292,7 @@ class ApiService {
           }
         }
       } else {
-        out.add(<String, dynamic>{
+        out.add({
           'title': sMap['name'] ?? sMap['title'] ?? '',
           'home': sMap['homeValue'] ?? sMap['home'] ?? '0',
           'away': sMap['awayValue'] ?? sMap['away'] ?? '0',
@@ -301,7 +302,7 @@ class ApiService {
     return out;
   }
 
-  static List> _extractH2hList(
+  static List<JsonMap> _extractH2hList(
     dynamic json,
     dynamic g,
     dynamic currentMatch,
@@ -325,13 +326,13 @@ class ApiService {
     }
 
     if (rawH2h.isNotEmpty) {
-      final result = >[];
+      final List<JsonMap> result = [];
       for (final hg in rawH2h.take(8)) {
         final hgMap = _asMap(hg);
         if (hgMap == null) continue;
         final hc = _asMap(hgMap['homeCompetitor']) ?? <dynamic, dynamic>{};
         final ac = _asMap(hgMap['awayCompetitor']) ?? <dynamic, dynamic>{};
-        result.add(<String, dynamic>{
+        result.add({
           'home': hc['name'] ?? '',
           'away': ac['name'] ?? '',
           'scoreHome': hc['score'] ?? 0,
@@ -368,7 +369,7 @@ class ApiService {
       }).toList();
     }
 
-    return >[];
+    return [];
   }
 
   static Future<void> fetchSingleMatchDetails(dynamic m) async {
@@ -439,7 +440,7 @@ class ApiService {
 
       final membersList =
           g['members'] is List ? g['members'] as List : <dynamic>[];
-      final membersMap = <dynamic, Map<dynamic, dynamic>>{};
+      final Map<dynamic, Map<dynamic, dynamic>> membersMap = {};
       for (final mem in membersList) {
         final memMap = _asMap(mem);
         if (memMap != null && memMap['id'] != null) {
@@ -450,7 +451,7 @@ class ApiService {
       final rawEvents =
           g['events'] is List ? g['events'] as List : <dynamic>[];
       final scorersIds = <dynamic>{};
-      final mappedEvents = >[];
+      final List<JsonMap> mappedEvents = [];
 
       for (final e in rawEvents) {
         final eMap = _asMap(e);
@@ -474,7 +475,7 @@ class ApiService {
         if (!isCard && !isSub && pId != null) {
           scorersIds.add(pId);
         }
-        mappedEvents.add(<String, dynamic>{
+        mappedEvents.add({
           'time': eMap['gameTimeDisplay'] ?? "${eMap['gameTime'] ?? ''}'",
           'type': isSub
               ? 'sub'
@@ -485,10 +486,9 @@ class ApiService {
         });
       }
 
-      List> mappedStats =
+      List<JsonMap> mappedStats =
           _extractStatsList(g['statistics'] ?? jsonMap?['statistics']);
-      List> mappedH2h =
-          _extractH2hList(jsonMap, g, mMap);
+      List<JsonMap> mappedH2h = _extractH2hList(jsonMap, g, mMap);
 
       if (mappedStats.isEmpty) {
         try {
@@ -525,16 +525,16 @@ class ApiService {
         } catch (_) {}
       }
 
-      Map<String, dynamic> parseLineupData(Map<dynamic, dynamic> comp) {
+      JsonMap parseLineupData(Map<dynamic, dynamic> comp) {
         final lineupObj = _asMap(comp['lineups']) ?? comp;
         final formation = lineupObj['formation']?.toString() ?? '';
         final members = lineupObj['members'] is List
             ? lineupObj['members'] as List
             : <dynamic>[];
 
-        final starters = >[];
-        final bench = >[];
-        Map<String, dynamic>? coach;
+        final List<JsonMap> starters = [];
+        final List<JsonMap> bench = [];
+        JsonMap? coach;
 
         final rawCoach = _asMap(lineupObj['coach']) ??
             _asMap(comp['coach']) ??
@@ -553,7 +553,7 @@ class ApiService {
               .toString()
               .trim();
           if (cName.isNotEmpty) {
-            coach = <String, dynamic>{
+            coach = {
               'name': cName,
               'photo': cDirectImg.isNotEmpty
                   ? cDirectImg
@@ -605,7 +605,7 @@ class ApiService {
                   ? 'https://imagecache.365scores.com/image/upload/f_png,w_120,h_120,c_limit,q_auto:eco,dpr_2,d_Athletes:default.png,r_max,c_thumb,g_face,z_0.65/Athletes/$athleteId'
                   : '');
 
-          final item = <String, dynamic>{
+          final JsonMap item = {
             'id': pid,
             'number': jersey,
             'name': pName,
@@ -653,7 +653,7 @@ class ApiService {
           return yA.compareTo(yB);
         });
 
-        return <String, dynamic>{
+        return {
           'formation': formation,
           'starters': starters,
           'bench': bench,
