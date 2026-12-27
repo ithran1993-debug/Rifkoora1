@@ -426,7 +426,6 @@ class ApiService {
         statusUpper == 'FINISHED' ||
         statusUpper == 'AET';
 
-    // إذا كانت التشكيلة مؤكدة مسبقاً والمباراة لم تبدأ بعد، نحافظ عليها
     if (existingHomeConfirmed && !allowRatings) {
       return;
     }
