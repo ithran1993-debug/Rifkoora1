@@ -15,7 +15,8 @@ class MatchesScreen extends StatefulWidget {
   State<MatchesScreen> createState() => _MatchesScreenState();
 }
 
-class _MatchesScreenState extends State<MatchesScreen> {
+class _MatchesScreenState extends State<MatchesScreen>
+    with TickerProviderStateMixin {
   final MatchService _matchService = MatchService();
 
   DateTime selectedDate = DateTime.now();
@@ -29,6 +30,8 @@ class _MatchesScreenState extends State<MatchesScreen> {
   int _requestId = 0;
 
   final Set<String> _collapsedLeagues = {};
+
+  late final AnimationController _pulseController;
 
   static const Color navy = Color(0xFF37474F);
   static const Color orange = Color(0xFFFF9800);
@@ -53,9 +56,59 @@ class _MatchesScreenState extends State<MatchesScreen> {
 
   Color get lineColor => isDark ? const Color(0xFF30363D) : dividerColor;
 
+  /// ترتيب البطولات من الأقوى للأضعف (أرقام API-Football الشائعة)
+  static const Map<int, int> leaguePriority = {
+    // أوروبية كبرى
+    2: 1, // Champions League
+    3: 2, // Europa League
+    848: 3, // Conference League
+    // الدوريات الخمس الكبرى
+    39: 10, // Premier League
+    140: 11, // La Liga
+    135: 12, // Serie A
+    78: 13, // Bundesliga
+    61: 14, // Ligue 1
+    // أخرى قوية
+    88: 20, // Eredivisie
+    94: 21, // Primeira Liga
+    203: 22, // Super Lig
+    144: 23, // Belgian Pro League
+    179: 24, // Scottish Premiership
+    253: 25, // MLS
+    71: 26, // Brasileirão
+    128: 27, // Liga Profesional Argentina
+    // عربية / محلية مهمة
+    200: 30, // Botola Pro (Morocco) — تحقق من الـ id عندك
+    307: 31, // Saudi Pro League
+    233: 32, // Egyptian Premier League
+    286: 33, // Qatar Stars League
+    301: 34, // UAE Pro League
+    262: 35, // Liga MX
+    // كؤوس مهمة
+    45: 40, // FA Cup
+    48: 41, // League Cup
+    143: 42, // Copa del Rey
+    137: 43, // Coppa Italia
+    81: 44, // DFB Pokal
+    66: 45, // Coupe de France
+    1: 5, // World Cup
+    4: 6, // Euro
+    9: 7, // Copa America
+    15: 8, // FIFA Club World Cup
+  };
+
+  int _leagueRank(FootballMatch m) {
+    return leaguePriority[m.leagueId] ?? 500;
+  }
+
   @override
   void initState() {
     super.initState();
+
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
 
     _loadMatches();
 
@@ -72,36 +125,36 @@ class _MatchesScreenState extends State<MatchesScreen> {
     final year = date.year.toString();
     final month = date.month.toString().padLeft(2, '0');
     final day = date.day.toString().padLeft(2, '0');
-
     return '$year-$month-$day';
   }
-
-  static const Map<int, int> leaguePriority = {
-    2: 1,
-    39: 2,
-    140: 3,
-    135: 4,
-    78: 5,
-    61: 6,
-  };
 
   List<FootballMatch> _sortMatches(List<FootballMatch> list) {
     final sorted = List<FootballMatch>.from(list);
 
     sorted.sort((a, b) {
-      final priorityA = leaguePriority[a.leagueId] ?? 100;
-      final priorityB = leaguePriority[b.leagueId] ?? 100;
+      // 1) ترتيب البطولة
+      final pr = _leagueRank(a).compareTo(_leagueRank(b));
+      if (pr != 0) return pr;
 
-      final priorityComparison = priorityA.compareTo(priorityB);
+      // 2) داخل نفس البطولة: المباشر أولاً ثم الاستراحة ثم الباقي
+      final sa = _statusWeight(a);
+      final sb = _statusWeight(b);
+      if (sa != sb) return sa.compareTo(sb);
 
-      if (priorityComparison != 0) {
-        return priorityComparison;
-      }
-
+      // 3) حسب وقت المباراة
       return a.date.compareTo(b.date);
     });
 
     return sorted;
+  }
+
+  int _statusWeight(FootballMatch m) {
+    final s = _effectiveStatus(m);
+    if (s == 'LIVE') return 0;
+    if (s == 'HT') return 1;
+    if (s == 'NS' || s == 'TBD') return 2;
+    if (s == 'FT') return 3;
+    return 4;
   }
 
   Future<void> _loadMatches({
@@ -156,9 +209,9 @@ class _MatchesScreenState extends State<MatchesScreen> {
       setState(() {
         isLoading = false;
         errorMessage = error.toString().replaceFirst(
-          'Exception: ',
-          '',
-        );
+              'Exception: ',
+              '',
+            );
       });
     }
   }
@@ -193,6 +246,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
 
   @override
   void dispose() {
+    _pulseController.dispose();
     _refreshTimer?.cancel();
     _requestId++;
     _matchService.dispose();
@@ -231,7 +285,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
 
   Widget _buildMatchesContent() {
     if (isLoading) {
-      return Center(
+      return const Center(
         child: CircularProgressIndicator(
           color: orange,
         ),
@@ -285,16 +339,27 @@ class _MatchesScreenState extends State<MatchesScreen> {
       );
     }
 
+    // تجميع حسب الدوري مع الحفاظ على ترتيب الأولوية
     final groupedMatches = <String, List<FootballMatch>>{};
+    final groupOrder = <String>[];
 
     for (final match in matches) {
       final key = '${match.leagueId}_${match.leagueName}';
-
-      groupedMatches.putIfAbsent(key, () => []);
+      if (!groupedMatches.containsKey(key)) {
+        groupOrder.add(key);
+        groupedMatches[key] = [];
+      }
       groupedMatches[key]!.add(match);
     }
 
-    final groups = groupedMatches.entries.toList();
+    // ترتيب المجموعات صراحة حسب أقوى بطولة
+    groupOrder.sort((ka, kb) {
+      final ma = groupedMatches[ka]!.first;
+      final mb = groupedMatches[kb]!.first;
+      final pr = _leagueRank(ma).compareTo(_leagueRank(mb));
+      if (pr != 0) return pr;
+      return ma.leagueName.compareTo(mb.leagueName);
+    });
 
     return RefreshIndicator(
       color: orange,
@@ -302,13 +367,12 @@ class _MatchesScreenState extends State<MatchesScreen> {
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(10, 12, 10, 25),
-        itemCount: groups.length,
+        itemCount: groupOrder.length,
         itemBuilder: (context, index) {
-          final entry = groups[index];
-
+          final key = groupOrder[index];
           return _buildLeagueCard(
-            entry.key,
-            entry.value,
+            key,
+            groupedMatches[key]!,
           );
         },
       ),
@@ -381,6 +445,8 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
 
     final isCollapsed = _collapsedLeagues.contains(key);
+    final liveCount =
+        leagueMatches.where((m) => _effectiveStatus(m) == 'LIVE').length;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -435,8 +501,29 @@ class _MatchesScreenState extends State<MatchesScreen> {
                         ),
                       ),
                     ),
+                    if (liveCount > 0) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: liveColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '$liveCount مباشر',
+                          style: const TextStyle(
+                            color: liveColor,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Text(
-                      '${leagueMatches.length} مباريات',
+                      '${leagueMatches.length}',
                       style: TextStyle(
                         color: mutedTextColor,
                         fontSize: 11,
@@ -496,7 +583,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                 ),
               ),
               SizedBox(
-                width: 88,
+                width: 92,
                 child: _buildMatchCenter(match),
               ),
               Expanded(
@@ -559,7 +646,8 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
 
     return Row(
-      mainAxisAlignment: isHome ? MainAxisAlignment.start : MainAxisAlignment.end,
+      mainAxisAlignment:
+          isHome ? MainAxisAlignment.start : MainAxisAlignment.end,
       children: isHome
           ? [
               logoWidget,
@@ -613,10 +701,15 @@ class _MatchesScreenState extends State<MatchesScreen> {
 
     final now = DateTime.now();
     final localMatchDate = match.date.toLocal();
-    final isPastDay = DateTime(localMatchDate.year, localMatchDate.month, localMatchDate.day)
-        .isBefore(DateTime(now.year, now.month, now.day));
+    final isPastDay =
+        DateTime(localMatchDate.year, localMatchDate.month, localMatchDate.day)
+            .isBefore(DateTime(now.year, now.month, now.day));
     final hasScores = match.homeScore != null && match.awayScore != null;
-    if (isPastDay && hasScores && raw != 'PST' && raw != 'CANC' && raw != 'SUSP') {
+    if (isPastDay &&
+        hasScores &&
+        raw != 'PST' &&
+        raw != 'CANC' &&
+        raw != 'SUSP') {
       return 'FT';
     }
 
@@ -648,7 +741,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           _buildScore(homeScore, awayScore),
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           _buildLiveCircle(match.elapsed),
         ],
       );
@@ -706,42 +799,78 @@ class _MatchesScreenState extends State<MatchesScreen> {
     );
   }
 
+  /// دائرة الدقيقة المباشرة مع نبض مثل يلاشوت
   Widget _buildLiveCircle(int? elapsed) {
-    final minute = elapsed != null ? "$elapsed'" : 'مباشر';
+    final minute = elapsed != null ? "$elapsed'" : "LIVE";
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 43,
-          height: 43,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: liveColor,
-              width: 1.4,
+    return AnimatedBuilder(
+      animation: _pulseController,
+      builder: (context, child) {
+        final t = _pulseController.value;
+        final scale = 1.0 + (t * 0.08);
+        final opacity = 0.35 + (t * 0.45);
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                // حلقة نبض خارجية
+                Transform.scale(
+                  scale: scale,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: liveColor.withValues(alpha: opacity * 0.55),
+                        width: 1.6,
+                      ),
+                    ),
+                  ),
+                ),
+                // الدائرة الأساسية
+                Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: liveColor.withValues(alpha: 0.08),
+                    border: Border.all(
+                      color: liveColor,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Text(
+                    minute,
+                    style: const TextStyle(
+                      color: liveColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-          child: Text(
-            minute,
-            style: const TextStyle(
-              color: liveColor,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
+            const SizedBox(height: 3),
+            // نقطة حمراء نابضة
+            Opacity(
+              opacity: 0.5 + (t * 0.5),
+              child: Container(
+                width: 5,
+                height: 5,
+                decoration: const BoxDecoration(
+                  color: liveColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
             ),
-          ),
-        ),
-        const SizedBox(height: 3),
-        Container(
-          width: 5,
-          height: 5,
-          decoration: const BoxDecoration(
-            color: liveColor,
-            shape: BoxShape.circle,
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 
@@ -811,7 +940,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
     final localDate = date.toLocal();
     final hour = localDate.hour.toString().padLeft(2, '0');
     final minute = localDate.minute.toString().padLeft(2, '0');
-
     return '$hour:$minute';
   }
 
