@@ -678,6 +678,80 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     );
   }
 
+  Map<String, String> _leagueLogosMap() {
+    final logos = <String, String>{};
+    for (final rawLeague in _leagues) {
+      if (!_isJsonMap(rawLeague)) continue;
+      final l = _toJsonMap(rawLeague);
+      final name = l['name']?.toString() ?? '';
+      final logo = l['logo']?.toString() ?? '';
+      if (name.isNotEmpty && logo.isNotEmpty) {
+        logos[name] = logo;
+      }
+    }
+    return logos;
+  }
+
+  Map<String, int> _leagueOrderMap() {
+    final order = <String, int>{};
+    for (final rawLeague in _leagues) {
+      if (!_isJsonMap(rawLeague)) continue;
+      final l = _toJsonMap(rawLeague);
+      final name = l['name']?.toString() ?? '';
+      if (name.isNotEmpty) {
+        order[name] = _parseOrder(l['order']);
+      }
+    }
+    return order;
+  }
+
+  bool _isMatchFinished(_JsonMap m, {required bool isLive}) {
+    if (isLive) return false;
+    final rawStatus = (m['status'] ?? m['statusShort'] ?? m['state'] ?? '')
+        .toString()
+        .trim()
+        .toUpperCase();
+
+    const finishedCodes = {
+      'FT',
+      'AET',
+      'PEN',
+      'FINISHED',
+      'COMPLETE',
+      'COMPLETED',
+      'FINAL',
+      'CLOSED',
+      'ENDED',
+      'انتهت',
+      'انتهى',
+    };
+    if (finishedCodes.contains(rawStatus)) return true;
+
+    const nonFinishedCodes = {
+      'NS',
+      'TBD',
+      'PST',
+      'POSTPONED',
+      'CANC',
+      'CANCELLED',
+      'SUSP',
+      'SUSPENDED',
+      'ABD',
+      'ABANDONED',
+      'DELAYED',
+      'لم تبدأ',
+    };
+    if (nonFinishedCodes.contains(rawStatus)) return false;
+
+    final matchDate = ApiService.getLocalMatchDate(m, _selectedLocalDate);
+    final todayIso = ApiService.toLocalIsoDate(DateTime.now());
+    final hasValidScore = m['scoreHome'] != null && m['scoreAway'] != null;
+    if (hasValidScore && matchDate.isNotEmpty && matchDate.compareTo(todayIso) < 0) {
+      return true;
+    }
+    return false;
+  }
+
   Widget _buildMatchesTab() {
     final liveMatches = _matches.where((rawMatch) {
       if (!_isJsonMap(rawMatch)) return false;
@@ -709,6 +783,21 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
         if (_isJsonMap(rawMatch) && _toJsonMap(rawMatch)['league'] != null)
           _toJsonMap(rawMatch)['league'].toString(),
     }.toList();
+
+    final grouped = <String, List<_JsonMap>>{};
+    for (final rawMatch in displayedMatches) {
+      if (!_isJsonMap(rawMatch)) continue;
+      final m = _toJsonMap(rawMatch);
+      final league = (m['league']?.toString().trim().isNotEmpty == true)
+          ? m['league'].toString().trim()
+          : 'بطولات أخرى';
+      grouped.putIfAbsent(league, () => <_JsonMap>[]).add(m);
+    }
+
+    final orderMap = _leagueOrderMap();
+    final logosMap = _leagueLogosMap();
+    final sortedLeagues = grouped.keys.toList()
+      ..sort((a, b) => (orderMap[a] ?? 99).compareTo(orderMap[b] ?? 99));
 
     return RefreshIndicator(
       color: RifKooraPalette.accentBlue,
@@ -816,7 +905,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
               ),
             ),
           const SizedBox(height: 16),
-          if (displayedMatches.isEmpty)
+          if (sortedLeagues.isEmpty)
             Container(
               padding: const EdgeInsets.all(32),
               decoration: BoxDecoration(
@@ -832,8 +921,234 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
               ),
             )
           else
-            ...displayedMatches.map((m) => _buildMatchShowcaseCard(m)),
+            ...sortedLeagues.map(
+              (league) => _buildLeagueGroupCard(
+                league: league,
+                logoUrl: logosMap[league],
+                matches: grouped[league] ?? const <_JsonMap>[],
+              ),
+            ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLeagueGroupCard({
+    required String league,
+    required String? logoUrl,
+    required List<_JsonMap> matches,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          Container(
+            color: _cardAlt,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: [
+                if (logoUrl != null && logoUrl.isNotEmpty) ...[
+                  SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: Image.network(
+                      logoUrl,
+                      fit: BoxFit.contain,
+                      headers: AppConfig.imageHeaders,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.emoji_events,
+                        size: 18,
+                        color: RifKooraPalette.gold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ] else ...[
+                  const Icon(
+                    Icons.emoji_events,
+                    size: 18,
+                    color: RifKooraPalette.gold,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Text(
+                    league,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _textMain,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${matches.length}',
+                  style: const TextStyle(
+                    color: RifKooraPalette.gold,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ...matches.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final m = entry.value;
+            final isLast = idx == matches.length - 1;
+            return _buildMatchRowTile(m, showDivider: !isLast);
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMatchRowTile(_JsonMap m, {required bool showDivider}) {
+    final isLive = ApiService.isMatchLive(m);
+    final isFinished = _isMatchFinished(m, isLive: isLive);
+    final localTime = ApiService.getLocalMatchTime(m);
+    final league = m['league']?.toString() ?? 'كرة القدم';
+    final minStr = ApiService.computeLiveMinute(m);
+
+    final homeScore = m['scoreHome']?.toString() ?? '0';
+    final awayScore = m['scoreAway']?.toString() ?? '0';
+    final showScore = isLive || isFinished;
+
+    return InkWell(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => MatchDetailsPage(
+              match: m,
+              isDark: widget.isDark,
+              isLive: isLive,
+              liveMinute: minStr,
+              localTime: localTime,
+              leagueStandings: _toJsonList(_standings[league]),
+              onLoadDetails: () => ApiService.fetchSingleMatchDetails(m),
+            ),
+          ),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        decoration: BoxDecoration(
+          color: isLive
+              ? RifKooraPalette.gold.withValues(alpha: 0.04)
+              : Colors.transparent,
+          border: showDivider
+              ? Border(bottom: BorderSide(color: _border, width: 0.7))
+              : null,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Text(
+                      m['home']?.toString() ?? '',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        color: _textMain,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _teamLogo(m['homeLogo']?.toString(), size: 34),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: 84,
+              child: Column(
+                children: [
+                  Text(
+                    showScore ? '$homeScore - $awayScore' : localTime,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: showScore ? 16 : 14,
+                      color: isLive ? RifKooraPalette.gold : _textMain,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  if (isLive)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: RifKooraPalette.gold,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        minStr.isNotEmpty ? minStr : 'مباشر',
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    )
+                  else if (isFinished)
+                    const Text(
+                      'انتهت',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: RifKooraPalette.liveGreen,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    )
+                  else
+                    const Text(
+                      'لم تبدأ',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: RifKooraPalette.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Row(
+                children: [
+                  _teamLogo(m['awayLogo']?.toString(), size: 34),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      m['away']?.toString() ?? '',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.left,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        color: _textMain,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -905,188 +1220,6 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             ),
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildMatchShowcaseCard(dynamic rawMatch) {
-    if (!_isJsonMap(rawMatch)) return const SizedBox.shrink();
-    final m = _toJsonMap(rawMatch);
-
-    final rawStatus = (m['status'] ?? m['statusShort'] ?? m['state'] ?? 'NS')
-        .toString()
-        .trim()
-        .toUpperCase();
-    final isLive = ApiService.isMatchLive(m);
-    final matchDate = ApiService.getLocalMatchDate(m, _selectedLocalDate);
-    final todayIso = ApiService.toLocalIsoDate(DateTime.now());
-    final isPastDate = matchDate.isNotEmpty && matchDate.compareTo(todayIso) < 0;
-    final hasScore = m['scoreHome'] != null || m['scoreAway'] != null;
-
-    final isFinished = const {
-          'FT',
-          'AET',
-          'PEN',
-          'FINISHED',
-          'COMPLETE',
-          'COMPLETED',
-          'FINAL',
-          'CLOSED',
-        }.contains(rawStatus) ||
-        (!isLive && (hasScore || isPastDate));
-
-    final localTime = ApiService.getLocalMatchTime(m);
-    final league = m['league']?.toString() ?? 'كرة القدم';
-    final minStr = ApiService.computeLiveMinute(m);
-
-    final homeScore = m['scoreHome']?.toString() ?? '0';
-    final awayScore = m['scoreAway']?.toString() ?? '0';
-    final showScore = isLive || isFinished;
-
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => MatchDetailsPage(
-              match: m,
-              isDark: widget.isDark,
-              isLive: isLive,
-              liveMinute: minStr,
-              localTime: localTime,
-              leagueStandings: _toJsonList(_standings[league]),
-              onLoadDetails: () => ApiService.fetchSingleMatchDetails(m),
-            ),
-          ),
-        );
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-        decoration: BoxDecoration(
-          color: _card,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isLive
-                ? RifKooraPalette.gold.withValues(alpha: 0.55)
-                : _border,
-            width: 1,
-          ),
-        ),
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-              decoration: BoxDecoration(
-                color: RifKooraPalette.accentBlue,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                league,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    children: [
-                      _teamLogo(m['homeLogo']?.toString(), size: 48),
-                      const SizedBox(height: 10),
-                      Text(
-                        m['home']?.toString() ?? '',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: _textMain,
-                          height: 1.2,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
-                  children: [
-                    Text(
-                      showScore ? '$homeScore : $awayScore' : localTime,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 26,
-                        color: _textMain,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    if (isLive)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: RifKooraPalette.gold,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          minStr.isNotEmpty ? minStr : 'مباشر',
-                          style: const TextStyle(
-                            color: Colors.black,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      )
-                    else if (isFinished)
-                      Text(
-                        'انتهت',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: RifKooraPalette.textMuted,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      )
-                    else
-                      Text(
-                        localTime,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: RifKooraPalette.textMuted,
-                        ),
-                      ),
-                  ],
-                ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      _teamLogo(m['awayLogo']?.toString(), size: 48),
-                      const SizedBox(height: 10),
-                      Text(
-                        m['away']?.toString() ?? '',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: _textMain,
-                          height: 1.2,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1302,19 +1435,14 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
 
   Widget _buildLeaguesTab() {
     final allNamesSet = <String>{};
-    final leagueLogos = <String, String>{};
-    final orderMap = <String, int>{};
+    final leagueLogos = _leagueLogosMap();
+    final orderMap = _leagueOrderMap();
 
     for (final rawLeague in _leagues) {
       if (!_isJsonMap(rawLeague)) continue;
       final l = _toJsonMap(rawLeague);
       if (l['name'] != null) {
-        final name = l['name'].toString();
-        allNamesSet.add(name);
-        orderMap[name] = _parseOrder(l['order']);
-        if (l['logo'] != null && l['logo'].toString().isNotEmpty) {
-          leagueLogos[name] = l['logo'].toString();
-        }
+        allNamesSet.add(l['name'].toString());
       }
     }
     for (final k in _standings.keys) {
