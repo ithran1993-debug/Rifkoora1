@@ -97,6 +97,29 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return raw.isEmpty ? 'NS' : raw;
   }
 
+  String _positionLabel(dynamic pos) {
+    if (pos == null) return '';
+    if (pos is String) {
+      final s = pos.trim();
+      if (s.isEmpty || s.toLowerCase() == 'null') return '';
+      // لو جاء نص جاهز نرجعه
+      if (int.tryParse(s) == null) return s;
+    }
+    final id = int.tryParse(pos.toString()) ?? 0;
+    switch (id) {
+      case 1:
+        return 'حارس';
+      case 2:
+        return 'مدافع';
+      case 3:
+        return 'وسط';
+      case 4:
+        return 'مهاجم';
+      default:
+        return id > 0 ? 'مركز $id' : '';
+    }
+  }
+
   List<Map<String, dynamic>> _extractMapsByKeys(
     Map<String, dynamic> source,
     List<String> keys,
@@ -128,13 +151,16 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       p['positionName'],
       p['position'],
       raw['pos'],
+      raw['position'],
     ]);
     final number = _pickFirstNonEmpty([
       p['number'],
       p['jerseyNum'],
       p['shirtNumber'],
       p['jersey'],
+      p['jerseyNumber'],
       raw['number'],
+      raw['jerseyNumber'],
     ]);
     final photo = _pickFirstNonEmpty([
       p['photo'],
@@ -142,7 +168,15 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       p['image'],
       p['avatar'],
       raw['photo'],
+      raw['image'],
     ]);
+    final rating = _pickFirstNonEmpty([
+      p['rating'],
+      p['ranking'],
+      raw['rating'],
+      raw['ranking'],
+    ]);
+    final hasGoal = raw['hasGoal'] == true || p['hasGoal'] == true;
 
     return <String, dynamic>{
       ...raw,
@@ -156,6 +190,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       'number': number,
       'pos': pos,
       'photo': photo,
+      'rating': rating,
+      'hasGoal': hasGoal,
     };
   }
 
@@ -741,7 +777,14 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       MapEntry(
         'الملعب',
         _pickFirstNonEmpty(
-          [info['venue'], info['stadium'], m['venue'], m['stadium'], d['venue'], d['stadium']],
+          [
+            info['venue'],
+            info['stadium'],
+            m['venue'],
+            m['stadium'],
+            d['venue'],
+            d['stadium']
+          ],
           fallback: 'غير متوفر',
         ),
       ),
@@ -805,6 +848,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     final lineups = _extractLineupsSource(d, m);
     final isPredicted = _isPredictedLineup(d, m, lineups);
     final teamData = _extractTeamLineup(lineups, _selectedHomeLineup);
+
     final players = _extractMapsByKeys(
       teamData,
       const ['starters', 'startXI', 'startingXI', 'lineup', 'players'],
@@ -813,12 +857,14 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       teamData,
       const ['bench', 'substitutes', 'subs'],
     );
+
     final formation = _pickFirstNonEmpty([teamData['formation']]);
     final coachName = _extractCoachName(teamData, lineups);
     final coachPhoto = _extractCoachPhoto(teamData, lineups);
 
     return Column(
       children: [
+        // اختيار الفريق
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
           child: Row(
@@ -875,6 +921,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             ],
           ),
         ),
+
+        // الخطة + متوقعة
         if (formation.isNotEmpty || isPredicted)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
@@ -890,6 +938,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
               ),
             ),
           ),
+
+        // المدرب
         if (coachName.isNotEmpty)
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -923,6 +973,8 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
               ],
             ),
           ),
+
+        // القائمة
         Expanded(
           child: (players.isEmpty && bench.isEmpty)
               ? const Center(
@@ -971,6 +1023,9 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
 
   Widget _buildPlayerTile(Map<String, dynamic> p) {
     final rating = (p['rating'] ?? '').toString().trim();
+    final posLabel = _positionLabel(p['pos'] ?? p['position']);
+    final hasGoal = p['hasGoal'] == true;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -987,22 +1042,36 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  p['name']?.toString() ?? 'لاعب',
-                  style: TextStyle(
-                    color: widget.isDark ? Colors.white : Colors.black87,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        p['name']?.toString() ?? 'لاعب',
+                        style: TextStyle(
+                          color: widget.isDark ? Colors.white : Colors.black87,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (hasGoal) ...[
+                      const SizedBox(width: 6),
+                      const Text('⚽', style: TextStyle(fontSize: 13)),
+                    ],
+                  ],
                 ),
-                if (rating.isNotEmpty && rating != 'null')
+                if (rating.isNotEmpty &&
+                    rating != 'null' &&
+                    rating != '0' &&
+                    rating != '0.0')
                   Text(
                     'التقييم: $rating',
                     style: const TextStyle(color: _muted, fontSize: 11.5),
                   )
-                else if ((p['pos']?.toString() ?? '').isNotEmpty)
+                else if (posLabel.isNotEmpty)
                   Text(
-                    p['pos']?.toString() ?? '',
+                    posLabel,
                     style: const TextStyle(color: _muted, fontSize: 12),
                   ),
               ],
@@ -1016,7 +1085,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                p['number']?.toString() ?? '',
+                p['number'].toString(),
                 style: const TextStyle(
                   color: _accent,
                   fontWeight: FontWeight.w800,
@@ -1045,9 +1114,12 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, i) {
         final s = stats[i];
-        final title = _pickFirstNonEmpty([s['title'], s['name']], fallback: 'إحصائية');
-        final homeVal = _pickFirstNonEmpty([s['home'], s['homeValue']], fallback: '0');
-        final awayVal = _pickFirstNonEmpty([s['away'], s['awayValue']], fallback: '0');
+        final title =
+            _pickFirstNonEmpty([s['title'], s['name']], fallback: 'إحصائية');
+        final homeVal =
+            _pickFirstNonEmpty([s['home'], s['homeValue']], fallback: '0');
+        final awayVal =
+            _pickFirstNonEmpty([s['away'], s['awayValue']], fallback: '0');
 
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
