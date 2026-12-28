@@ -1,25 +1,311 @@
-static List<JsonMap> _extractStatsList(dynamic rawStats) {
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'app_config.dart';
+
+typedef JsonMap = Map<String, dynamic>;
+
+class ApiService {
+  static List<dynamic> _cachedAllMatches = <dynamic>[];
+
+  static Map<dynamic, dynamic>? _asMap(dynamic value) {
+    if (value is Map) return Map<dynamic, dynamic>.from(value);
+    return null;
+  }
+
+  static int? _tryParseInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString().trim());
+  }
+
+  static void _applyScoreFallbacks(Map<dynamic, dynamic> mMap) {
+    int? home = _tryParseInt(mMap['scoreHome'] ?? mMap['homeScore']);
+    int? away = _tryParseInt(mMap['scoreAway'] ?? mMap['awayScore']);
+
+    final goals = _asMap(mMap['goals']);
+    if (goals != null) {
+      home ??= _tryParseInt(goals['home']);
+      away ??= _tryParseInt(goals['away']);
+    }
+
+    final score = _asMap(mMap['score']);
+    if (score != null) {
+      home ??= _tryParseInt(score['home']);
+      away ??= _tryParseInt(score['away']);
+      final ft = _asMap(score['fullTime']);
+      if (ft != null) {
+        home ??= _tryParseInt(ft['home']);
+        away ??= _tryParseInt(ft['away']);
+      }
+    }
+
+    final details = _asMap(mMap['details']);
+    final dScore = _asMap(details?['score']);
+    if (dScore != null) {
+      home ??= _tryParseInt(dScore['home'] ?? dScore['scoreHome']);
+      away ??= _tryParseInt(dScore['away'] ?? dScore['scoreAway']);
+    }
+
+    if (home != null) mMap['scoreHome'] = home;
+    if (away != null) mMap['scoreAway'] = away;
+  }
+
+  static DateTime? parseMatchStart(dynamic m) {
+    final map = _asMap(m);
+    if (map == null) return null;
+
+    final ts = map['timestamp']?.toString().trim() ?? '';
+    if (ts.isNotEmpty) {
+      final hasZone = ts.endsWith('Z') ||
+          ts.contains('+') ||
+          RegExp(r'-\d{2}:?\d{2}$').hasMatch(ts);
+      final p = DateTime.tryParse(hasZone ? ts : '${ts}Z');
+      if (p != null) return p.toUtc();
+    }
+
+    final d = map['date']?.toString().trim() ?? '';
+    final t = map['time']?.toString().trim() ?? '';
+    if (d.isNotEmpty && t.contains(':')) {
+      final normalizedTime = t.length == 5 ? '$t:00' : t;
+      final localParsed = DateTime.tryParse('$d $normalizedTime');
+      if (localParsed != null) return localParsed.toUtc();
+    }
+
+    return null;
+  }
+
+  static bool isMatchLive(dynamic m) {
+    final map = _asMap(m);
+    if (map == null) return false;
+
+    final st = (map['status'] ?? '').toString().toUpperCase();
+    if (const ['LIVE', '1H', '2H', 'HT', 'ET', 'PEN'].contains(st)) {
+      return true;
+    }
+    if (st == 'NS') {
+      final start = parseMatchStart(map);
+      if (start != null) {
+        final diff = DateTime.now().toUtc().difference(start);
+        if (diff.inSeconds >= 0 && diff.inMinutes <= 125) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  static String computeLiveMinute(dynamic m) {
+    final map = _asMap(m);
+    if (map == null) return '';
+
+    final rawMin = (map['minute'] ?? '').toString().trim();
+    if (rawMin.isNotEmpty) return rawMin;
+
+    final start = parseMatchStart(map);
+    if (start == null) return '';
+
+    final diffMin = DateTime.now().toUtc().difference(start).inMinutes;
+    if (diffMin < 0) return '';
+    if (diffMin <= 45) return "${diffMin < 1 ? 1 : diffMin}'";
+    if (diffMin <= 60) return 'استراحة';
+    final secondHalf = diffMin - 15;
+    if (secondHalf <= 90) return "$secondHalf'";
+    if (secondHalf <= 105) return "90+${secondHalf - 90}'";
+    return '';
+  }
+
+  static String toLocalIsoDate(DateTime dt) {
+    final local = dt.toLocal();
+    final y = local.year.toString().padLeft(4, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  static String getLocalMatchDate(dynamic match, String fallbackDate) {
+    final map = _asMap(match);
+    if (map == null) return fallbackDate;
+
+    final parsed = parseMatchStart(map);
+    if (parsed != null) return toLocalIsoDate(parsed);
+
+    final rawDate = map['date']?.toString().trim() ?? '';
+    if (rawDate.isEmpty) return fallbackDate;
+    return rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate;
+  }
+
+  static String getLocalMatchTime(dynamic match) {
+    final map = _asMap(match);
+    if (map == null) return '20:00';
+
+    final parsed = parseMatchStart(map)?.toLocal();
+    if (parsed != null) {
+      final h = parsed.hour.toString().padLeft(2, '0');
+      final m = parsed.minute.toString().padLeft(2, '0');
+      return '$h:$m';
+    }
+
+    final rawTime = map['time']?.toString().trim() ?? '';
+    return rawTime.isNotEmpty ? rawTime : '20:00';
+  }
+
+  static String resolveNewsImage(dynamic item) {
+    final map = _asMap(item);
+    if (map == null) return '';
+
+    final raw = (map['image'] ??
+            map['img'] ??
+            map['imageUrl'] ??
+            map['photo'] ??
+            '')
+        .toString()
+        .trim();
+    if (raw.isEmpty) return '';
+    if (raw.startsWith('//')) return 'https:$raw';
+    if (raw.startsWith('/')) return '${AppConfig.baseUrl}${raw.substring(1)}';
+    if (!raw.startsWith('http')) return '${AppConfig.baseUrl}$raw';
+    return raw;
+  }
+
+  static Future<Map<dynamic, dynamic>> fetchAppData() async {
+    final uri = Uri.parse(
+      '${AppConfig.dataUrl}?t=${DateTime.now().millisecondsSinceEpoch}',
+    );
+    final response = await http.get(uri).timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw Exception('HTTP ${response.statusCode}');
+    }
+
+    final decoded =
+        jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
+    final dataMap = _asMap(decoded);
+    if (dataMap == null) {
+      throw Exception('Invalid app data format');
+    }
+
+    if (dataMap['matches'] is List) {
+      final matchesList = List<dynamic>.from(dataMap['matches'] as List);
+      for (final rawMatch in matchesList) {
+        if (rawMatch is Map) {
+          _applyScoreFallbacks(rawMatch);
+        }
+      }
+      _cachedAllMatches = matchesList;
+    }
+    return dataMap;
+  }
+
+  static Future<bool> pollLiveMatchesFrom365(
+    List<dynamic> matches,
+    String todayIso,
+  ) async {
+    _cachedAllMatches = matches;
+    for (final rawMatch in matches) {
+      if (rawMatch is Map) {
+        _applyScoreFallbacks(rawMatch);
+      }
+    }
+
+    final hasToday = matches.any(
+      (m) => m is Map && getLocalMatchDate(m, todayIso) == todayIso,
+    );
+    if (!hasToday) return false;
+
+    try {
+      final parts = todayIso.split('-');
+      if (parts.length != 3) return false;
+      final dateParam = '${parts[2]}/${parts[1]}/${parts[0]}';
+      final uri =
+          Uri.parse('${AppConfig.proxyBaseUrl}/365/today?date=$dateParam');
+      final res = await http.get(uri).timeout(const Duration(seconds: 12));
+
+      if (res.statusCode != 200) return false;
+      final decoded =
+          jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
+      final jsonMap = _asMap(decoded);
+      final games = (jsonMap != null && jsonMap['games'] is List)
+          ? jsonMap['games'] as List
+          : const <dynamic>[];
+      if (games.isEmpty) return false;
+
+      final Map<String, Map<dynamic, dynamic>> gameMap = {};
+      for (final g in games) {
+        final gMap = _asMap(g);
+        if (gMap != null && gMap['id'] != null) {
+          gameMap[gMap['id'].toString()] = gMap;
+        }
+      }
+
+      bool changed = false;
+      for (final m in matches) {
+        if (m is! Map) continue;
+        final g = gameMap[m['id']?.toString() ?? ''];
+        if (g == null) continue;
+
+        final statusGroup = g['statusGroup'];
+        final newStatus =
+            statusGroup == 3 ? 'LIVE' : (statusGroup == 4 ? 'FT' : 'NS');
+        if (newStatus != 'NS') {
+          final homeComp = _asMap(g['homeCompetitor']) ?? <dynamic, dynamic>{};
+          final awayComp = _asMap(g['awayCompetitor']) ?? <dynamic, dynamic>{};
+          final newHome = (homeComp['score'] as num?)?.toInt() ?? 0;
+          final newAway = (awayComp['score'] as num?)?.toInt() ?? 0;
+          final newMin = newStatus == 'LIVE'
+              ? (g['gameTimeDisplay']?.toString() ??
+                  (g['gameTime'] != null ? "${g['gameTime']}'" : 'مباشر'))
+              : null;
+
+          if (m['status'] != newStatus ||
+              m['scoreHome'] != newHome ||
+              m['scoreAway'] != newAway ||
+              m['minute'] != newMin) {
+            m['status'] = newStatus;
+            m['scoreHome'] = newHome;
+            m['scoreAway'] = newAway;
+            m['minute'] = newMin;
+            changed = true;
+          }
+        }
+      }
+      return changed;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static List<JsonMap> _extractStatsList(dynamic rawStats) {
     if (rawStats is! List) return [];
     final List<JsonMap> out = [];
     for (final s in rawStats) {
       final sMap = _asMap(s);
       if (sMap == null) continue;
 
-      // Nested statistics array
       if (sMap['statistics'] is List) {
         for (final sub in (sMap['statistics'] as List)) {
           final subMap = _asMap(sub);
           if (subMap != null) {
             out.add({
-              'title': (subMap['name'] ?? subMap['title'] ?? subMap['typeName'] ?? '').toString(),
-              'home': subMap['homeValue'] ?? subMap['home'] ?? subMap['valueHome'] ?? '0',
-              'away': subMap['awayValue'] ?? subMap['away'] ?? subMap['valueAway'] ?? '0',
+              'title': (subMap['name'] ??
+                      subMap['title'] ??
+                      subMap['typeName'] ??
+                      '')
+                  .toString(),
+              'home': subMap['homeValue'] ??
+                  subMap['home'] ??
+                  subMap['valueHome'] ??
+                  '0',
+              'away': subMap['awayValue'] ??
+                  subMap['away'] ??
+                  subMap['valueAway'] ??
+                  '0',
             });
           }
         }
       } else {
         out.add({
-          'title': (sMap['name'] ?? sMap['title'] ?? sMap['typeName'] ?? '').toString(),
+          'title':
+              (sMap['name'] ?? sMap['title'] ?? sMap['typeName'] ?? '').toString(),
           'home': sMap['homeValue'] ?? sMap['home'] ?? sMap['valueHome'] ?? '0',
           'away': sMap['awayValue'] ?? sMap['away'] ?? sMap['valueAway'] ?? '0',
         });
@@ -39,7 +325,6 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
 
     List<dynamic> rawH2h = <dynamic>[];
 
-    // Try multiple known shapes
     final jsonH2h = _asMap(jsonMap?['h2h']);
     final gH2h = _asMap(gMap?['headToHead']);
     final gH2h2 = _asMap(gMap?['h2h']);
@@ -71,9 +356,10 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
             _asMap(hgMap['away']) ??
             <dynamic, dynamic>{};
 
-        // Date extraction – support several formats
         String dateStr = '';
-        final startTime = (hgMap['startTime'] ?? hgMap['start'] ?? hgMap['date'] ?? '').toString();
+        final startTime =
+            (hgMap['startTime'] ?? hgMap['start'] ?? hgMap['date'] ?? '')
+                .toString();
         if (startTime.contains('T')) {
           dateStr = startTime.split('T').first;
         } else if (startTime.length >= 10) {
@@ -100,9 +386,13 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
       final past = _cachedAllMatches.where((item) {
         final itemMap = _asMap(item);
         if (itemMap == null) return false;
-        if (itemMap['id']?.toString() == currentMap?['id']?.toString()) return false;
+        if (itemMap['id']?.toString() == currentMap?['id']?.toString()) {
+          return false;
+        }
         final st = (itemMap['status'] ?? '').toString().toUpperCase();
-        if (st != 'FT' && st != 'FINISHED' && st != 'AET' && st != 'PEN') return false;
+        if (st != 'FT' && st != 'FINISHED' && st != 'AET' && st != 'PEN') {
+          return false;
+        }
         final ih = (itemMap['home'] ?? '').toString().trim();
         final ia = (itemMap['away'] ?? '').toString().trim();
         return (ih == hName && ia == aName) || (ih == aName && ia == hName);
@@ -110,14 +400,13 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
 
       return past.take(8).map((pm) {
         final pmMap = _asMap(pm) ?? <dynamic, dynamic>{};
+        final rawDate = (pmMap['date'] ?? '').toString();
         return <String, dynamic>{
           'home': pmMap['home'] ?? '',
           'away': pmMap['away'] ?? '',
           'scoreHome': pmMap['scoreHome'] ?? 0,
           'scoreAway': pmMap['scoreAway'] ?? 0,
-          'date': (pmMap['date'] ?? '').toString().length >= 10
-              ? (pmMap['date'] as String).substring(0, 10)
-              : (pmMap['date'] ?? ''),
+          'date': rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate,
         };
       }).toList();
     }
@@ -134,10 +423,8 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
         _asMap(comp['lineup']) ??
         comp;
 
-    final formation = (lineupObj['formation'] ??
-            lineupObj['formationName'] ??
-            '')
-        .toString();
+    final formation =
+        (lineupObj['formation'] ?? lineupObj['formationName'] ?? '').toString();
 
     final members = lineupObj['members'] is List
         ? lineupObj['members'] as List
@@ -183,7 +470,8 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
       final pid = pMap['id'] ?? pMap['playerId'];
       final info = membersMap[pid] ?? const <dynamic, dynamic>{};
 
-      final pName = (info['name'] ?? pMap['name'] ?? pMap['playerName'] ?? '').toString();
+      final pName =
+          (info['name'] ?? pMap['name'] ?? pMap['playerName'] ?? '').toString();
       if (pName.isEmpty) continue;
 
       final jersey = (pMap['jerseyNumber'] ??
@@ -193,9 +481,10 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
               '')
           .toString();
 
-      final rating = (pMap['ranking'] ?? pMap['rating'] ?? info['ranking'] ?? '').toString();
+      final rating =
+          (pMap['ranking'] ?? pMap['rating'] ?? info['ranking'] ?? '').toString();
 
-      // Position id
+      // Position
       int pos = 0;
       final pPos = pMap['position'] ?? pMap['formationPosition'];
       final iPos = info['position'] ?? info['formationPosition'];
@@ -209,7 +498,7 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
         pos = iPos.toInt();
       }
 
-      // Pitch coordinates – support multiple shapes from 365Scores
+      // Pitch coordinates – support multiple 365Scores shapes
       num? pitchX;
       num? pitchY;
 
@@ -227,9 +516,9 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
             pitchPos['fieldPosition'] as num?;
       }
 
-      // Fallback from formation object
       if (pitchX == null || pitchY == null) {
-        final formObj = _asMap(pMap['formation']) ?? _asMap(pMap['yardFormation']);
+        final formObj =
+            _asMap(pMap['formation']) ?? _asMap(pMap['yardFormation']);
         if (formObj != null) {
           pitchX ??= formObj['fieldSide'] as num? ?? formObj['x'] as num?;
           pitchY ??= formObj['line'] as num? ?? formObj['y'] as num?;
@@ -267,13 +556,13 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
           (pMap['statusId'] as num?)?.toInt() ??
           0;
 
-      // status 1 = starter, 2 = bench (common in 365Scores)
-      if (status == 1 || status == 0 && (pitchX != null || pitchY != null)) {
+      // status 1 = starter, 2 = bench (365Scores convention)
+      if (status == 1) {
         starters.add(item);
       } else if (status == 2) {
         bench.add(item);
       } else {
-        // If no clear status, put in starters if has pitch position, else bench
+        // Fallback: has pitch coords → starter, otherwise bench
         if (pitchX != null || pitchY != null) {
           starters.add(item);
         } else {
@@ -282,7 +571,7 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
       }
     }
 
-    // Fallbacks from explicit starters/bench arrays
+    // Explicit starters / bench / startXI fallbacks
     if (starters.isEmpty && lineupObj['starters'] is List) {
       for (final s in (lineupObj['starters'] as List)) {
         final sMap = _asMap(s);
@@ -311,7 +600,6 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
       }
     }
 
-    // Sort starters by position then pitchY
     starters.sort((a, b) {
       final posA = (a['position'] as int?) ?? 99;
       final posB = (b['position'] as int?) ?? 99;
@@ -357,8 +645,8 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
         statusUpper == 'HT' ||
         statusUpper == 'ET';
 
-    // Only skip if we have solid manual lineups AND match is not live
-    if (hasManualLineups && !isFinishedOrLive && statusUpper != 'LIVE') {
+    // Skip only when we already have solid manual lineups and match is not live
+    if (hasManualLineups && !isFinishedOrLive) {
       return;
     }
 
@@ -403,7 +691,7 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
       }
       final roundName = g['roundName']?.toString() ?? '';
 
-      // Build members map
+      // Global members map
       final membersList =
           g['members'] is List ? g['members'] as List : <dynamic>[];
       final Map<dynamic, Map<dynamic, dynamic>> membersMap = {};
@@ -424,7 +712,8 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
         final eMap = _asMap(e);
         if (eMap == null) continue;
         final eventTypeMap = _asMap(eMap['eventType']);
-        final typeName = (eventTypeMap?['name'] ?? eMap['typeName'] ?? '').toString();
+        final typeName =
+            (eventTypeMap?['name'] ?? eMap['typeName'] ?? '').toString();
         final typeId = (eventTypeMap?['id'] as num?)?.toInt() ??
             (eMap['typeId'] as num?)?.toInt() ??
             0;
@@ -444,7 +733,9 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
 
         final pId = eMap['playerId'] ?? eMap['athleteId'];
         final pName = membersMap[pId]?['name']?.toString() ??
-            (eMap['playerName']?.toString() ?? eMap['name']?.toString() ?? '');
+            (eMap['playerName']?.toString() ??
+                eMap['name']?.toString() ??
+                '');
 
         if (!isCard && !isSub && pId != null) {
           scorersIds.add(pId);
@@ -466,7 +757,7 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
           _extractStatsList(g['statistics'] ?? jsonMap?['statistics']);
       List<JsonMap> mappedH2h = _extractH2hList(jsonMap, g, mMap);
 
-      // Extra stats fetch
+      // Extra stats
       if (mappedStats.isEmpty) {
         try {
           final statsUri =
@@ -489,7 +780,7 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
         } catch (_) {}
       }
 
-      // Extra H2H fetch
+      // Extra H2H
       if (mappedH2h.isEmpty) {
         try {
           final h2hUri = Uri.parse('${AppConfig.proxyBaseUrl}/365/h2h?id=$id');
@@ -504,8 +795,10 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
       }
 
       // Parse lineups
-      var parsedHomeLineup = _parseLineupData(homeComp, membersMap, scorersIds);
-      var parsedAwayLineup = _parseLineupData(awayComp, membersMap, scorersIds);
+      var parsedHomeLineup =
+          _parseLineupData(homeComp, membersMap, scorersIds);
+      var parsedAwayLineup =
+          _parseLineupData(awayComp, membersMap, scorersIds);
 
       // Extra lineups endpoint if still empty
       if ((parsedHomeLineup['starters'] as List).isEmpty && isFinishedOrLive) {
@@ -541,7 +834,8 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
       }
 
       mMap['details'] = <String, dynamic>{
-        'stadium': venue.isNotEmpty ? venue : (existingDetails['stadium'] ?? ''),
+        'stadium':
+            venue.isNotEmpty ? venue : (existingDetails['stadium'] ?? ''),
         'referee':
             referee.isNotEmpty ? referee : (existingDetails['referee'] ?? ''),
         'round':
@@ -568,3 +862,4 @@ static List<JsonMap> _extractStatsList(dynamic rawStats) {
       };
     } catch (_) {}
   }
+}
