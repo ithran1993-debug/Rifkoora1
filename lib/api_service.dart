@@ -275,42 +275,76 @@ class ApiService {
   }
 
   static List<JsonMap> _extractStatsList(dynamic rawStats) {
-    if (rawStats is! List) return [];
     final List<JsonMap> out = [];
-    for (final s in rawStats) {
-      final sMap = _asMap(s);
-      if (sMap == null) continue;
 
+    void addStat(dynamic item) {
+      final sMap = _asMap(item);
+      if (sMap == null) return;
+
+      // Nested statistics / groups / items
       if (sMap['statistics'] is List) {
         for (final sub in (sMap['statistics'] as List)) {
-          final subMap = _asMap(sub);
-          if (subMap != null) {
-            out.add({
-              'title': (subMap['name'] ??
-                      subMap['title'] ??
-                      subMap['typeName'] ??
-                      '')
-                  .toString(),
-              'home': subMap['homeValue'] ??
-                  subMap['home'] ??
-                  subMap['valueHome'] ??
-                  '0',
-              'away': subMap['awayValue'] ??
-                  subMap['away'] ??
-                  subMap['valueAway'] ??
-                  '0',
-            });
-          }
+          addStat(sub);
         }
-      } else {
-        out.add({
-          'title':
-              (sMap['name'] ?? sMap['title'] ?? sMap['typeName'] ?? '').toString(),
-          'home': sMap['homeValue'] ?? sMap['home'] ?? sMap['valueHome'] ?? '0',
-          'away': sMap['awayValue'] ?? sMap['away'] ?? sMap['valueAway'] ?? '0',
-        });
+        return;
       }
+      if (sMap['groups'] is List) {
+        for (final g in (sMap['groups'] as List)) {
+          addStat(g);
+        }
+        return;
+      }
+      if (sMap['statisticsItems'] is List) {
+        for (final sub in (sMap['statisticsItems'] as List)) {
+          addStat(sub);
+        }
+        return;
+      }
+      if (sMap['items'] is List) {
+        for (final sub in (sMap['items'] as List)) {
+          addStat(sub);
+        }
+        return;
+      }
+
+      final title = (sMap['name'] ??
+              sMap['title'] ??
+              sMap['typeName'] ??
+              sMap['key'] ??
+              sMap['label'] ??
+              '')
+          .toString()
+          .trim();
+      if (title.isEmpty) return;
+
+      final home = sMap['homeValue'] ??
+          sMap['home'] ??
+          sMap['valueHome'] ??
+          sMap['homeScore'] ??
+          sMap['value1'] ??
+          '0';
+      final away = sMap['awayValue'] ??
+          sMap['away'] ??
+          sMap['valueAway'] ??
+          sMap['awayScore'] ??
+          sMap['value2'] ??
+          '0';
+
+      out.add({
+        'title': title,
+        'home': home.toString(),
+        'away': away.toString(),
+      });
     }
+
+    if (rawStats is List) {
+      for (final s in rawStats) {
+        addStat(s);
+      }
+    } else if (rawStats is Map) {
+      addStat(rawStats);
+    }
+
     return out;
   }
 
@@ -325,41 +359,69 @@ class ApiService {
 
     List<dynamic> rawH2h = <dynamic>[];
 
-    final jsonH2h = _asMap(jsonMap?['h2h']);
-    final gH2h = _asMap(gMap?['headToHead']);
-    final gH2h2 = _asMap(gMap?['h2h']);
+    void tryList(dynamic candidate) {
+      if (rawH2h.isNotEmpty) return;
+      if (candidate is List && candidate.isNotEmpty) {
+        rawH2h = candidate;
+      }
+    }
 
-    if (jsonH2h != null && jsonH2h['games'] is List) {
-      rawH2h = jsonH2h['games'] as List;
-    } else if (jsonMap != null && jsonMap['games'] is List) {
-      rawH2h = jsonMap['games'] as List;
-    } else if (gMap != null && gMap['h2hGames'] is List) {
-      rawH2h = gMap['h2hGames'] as List;
-    } else if (gH2h != null && gH2h['games'] is List) {
-      rawH2h = gH2h['games'] as List;
-    } else if (gH2h2 != null && gH2h2['games'] is List) {
-      rawH2h = gH2h2['games'] as List;
-    } else if (jsonMap != null && jsonMap['headToHead'] is List) {
-      rawH2h = jsonMap['headToHead'] as List;
+    void tryMapGames(dynamic candidate) {
+      if (rawH2h.isNotEmpty) return;
+      final m = _asMap(candidate);
+      if (m == null) return;
+      tryList(m['games']);
+      tryList(m['matches']);
+      tryList(m['history']);
+      tryList(m['previousMeetings']);
+      tryList(m['h2hGames']);
+    }
+
+    // From top-level json
+    tryMapGames(jsonMap?['h2h']);
+    tryMapGames(jsonMap?['headToHead']);
+    tryMapGames(jsonMap?['head_to_head']);
+    tryList(jsonMap?['games']);
+    tryList(jsonMap?['h2h']);
+    tryList(jsonMap?['headToHead']);
+
+    // From game object
+    tryMapGames(gMap?['h2h']);
+    tryMapGames(gMap?['headToHead']);
+    tryMapGames(gMap?['head_to_head']);
+    tryList(gMap?['h2hGames']);
+    tryList(gMap?['previousGames']);
+
+    // Some proxies nest under "data"
+    final dataMap = _asMap(jsonMap?['data']);
+    if (dataMap != null) {
+      tryMapGames(dataMap['h2h']);
+      tryMapGames(dataMap['headToHead']);
+      tryList(dataMap['games']);
     }
 
     if (rawH2h.isNotEmpty) {
       final List<JsonMap> result = [];
-      for (final hg in rawH2h.take(10)) {
+      for (final hg in rawH2h.take(12)) {
         final hgMap = _asMap(hg);
         if (hgMap == null) continue;
 
         final hc = _asMap(hgMap['homeCompetitor']) ??
             _asMap(hgMap['home']) ??
+            _asMap(hgMap['homeTeam']) ??
             <dynamic, dynamic>{};
         final ac = _asMap(hgMap['awayCompetitor']) ??
             _asMap(hgMap['away']) ??
+            _asMap(hgMap['awayTeam']) ??
             <dynamic, dynamic>{};
 
         String dateStr = '';
-        final startTime =
-            (hgMap['startTime'] ?? hgMap['start'] ?? hgMap['date'] ?? '')
-                .toString();
+        final startTime = (hgMap['startTime'] ??
+                hgMap['start'] ??
+                hgMap['date'] ??
+                hgMap['matchDate'] ??
+                '')
+            .toString();
         if (startTime.contains('T')) {
           dateStr = startTime.split('T').first;
         } else if (startTime.length >= 10) {
@@ -368,18 +430,30 @@ class ApiService {
           dateStr = startTime;
         }
 
+        final homeName =
+            (hc['name'] ?? hc['shortName'] ?? hgMap['homeName'] ?? '').toString();
+        final awayName =
+            (ac['name'] ?? ac['shortName'] ?? hgMap['awayName'] ?? '').toString();
+        if (homeName.isEmpty && awayName.isEmpty) continue;
+
         result.add({
-          'home': (hc['name'] ?? hc['shortName'] ?? '').toString(),
-          'away': (ac['name'] ?? ac['shortName'] ?? '').toString(),
-          'scoreHome': hc['score'] ?? hgMap['scoreHome'] ?? 0,
-          'scoreAway': ac['score'] ?? hgMap['scoreAway'] ?? 0,
+          'home': homeName,
+          'away': awayName,
+          'scoreHome': hc['score'] ??
+              hgMap['scoreHome'] ??
+              hgMap['homeScore'] ??
+              0,
+          'scoreAway': ac['score'] ??
+              hgMap['scoreAway'] ??
+              hgMap['awayScore'] ??
+              0,
           'date': dateStr,
         });
       }
-      return result;
+      if (result.isNotEmpty) return result;
     }
 
-    // Fallback from local cache
+    // Fallback from local cache of finished matches between same teams
     final hName = (currentMap?['home'] ?? '').toString().trim();
     final aName = (currentMap?['away'] ?? '').toString().trim();
     if (hName.isNotEmpty && aName.isNotEmpty && _cachedAllMatches.isNotEmpty) {
@@ -390,7 +464,11 @@ class ApiService {
           return false;
         }
         final st = (itemMap['status'] ?? '').toString().toUpperCase();
-        if (st != 'FT' && st != 'FINISHED' && st != 'AET' && st != 'PEN') {
+        if (st != 'FT' &&
+            st != 'FINISHED' &&
+            st != 'AET' &&
+            st != 'PEN' &&
+            st != 'ENDED') {
           return false;
         }
         final ih = (itemMap['home'] ?? '').toString().trim();
@@ -753,11 +831,14 @@ class ApiService {
         });
       }
 
-      List<JsonMap> mappedStats =
-          _extractStatsList(g['statistics'] ?? jsonMap?['statistics']);
+      List<JsonMap> mappedStats = _extractStatsList(
+          g['statistics'] ??
+              g['stats'] ??
+              jsonMap?['statistics'] ??
+              jsonMap?['stats']);
       List<JsonMap> mappedH2h = _extractH2hList(jsonMap, g, mMap);
 
-      // Extra stats
+      // Extra stats endpoint
       if (mappedStats.isEmpty) {
         try {
           final statsUri =
@@ -767,20 +848,38 @@ class ApiService {
           if (sRes.statusCode == 200) {
             final sDecoded =
                 jsonDecode(utf8.decode(sRes.bodyBytes, allowMalformed: true));
-            final sMap = _asMap(sDecoded);
-            dynamic rawS = sMap?['statistics'];
-            if (rawS == null &&
-                sMap?['games'] is List &&
-                (sMap!['games'] as List).isNotEmpty) {
-              final firstGame = _asMap((sMap['games'] as List).first);
-              rawS = firstGame?['statistics'];
+            final sMap = _asMap(sDecoded) ?? <dynamic, dynamic>{};
+
+            dynamic rawS = sMap['statistics'] ??
+                sMap['stats'] ??
+                sMap['matchStatistics'];
+
+            // Sometimes nested under game / games / data
+            if (rawS == null) {
+              final gameObj = _asMap(sMap['game']);
+              rawS = gameObj?['statistics'] ?? gameObj?['stats'];
             }
+            if (rawS == null && sMap['games'] is List) {
+              final gamesList = sMap['games'] as List;
+              if (gamesList.isNotEmpty) {
+                final firstGame = _asMap(gamesList.first);
+                rawS = firstGame?['statistics'] ?? firstGame?['stats'];
+              }
+            }
+            if (rawS == null) {
+              final dataObj = _asMap(sMap['data']);
+              rawS = dataObj?['statistics'] ?? dataObj?['stats'] ?? dataObj;
+            }
+
+            // Last resort: whole response
+            rawS ??= sMap;
+
             mappedStats = _extractStatsList(rawS);
           }
         } catch (_) {}
       }
 
-      // Extra H2H
+      // Extra H2H endpoint
       if (mappedH2h.isEmpty) {
         try {
           final h2hUri = Uri.parse('${AppConfig.proxyBaseUrl}/365/h2h?id=$id');
@@ -789,7 +888,12 @@ class ApiService {
           if (hRes.statusCode == 200) {
             final hDecoded =
                 jsonDecode(utf8.decode(hRes.bodyBytes, allowMalformed: true));
-            mappedH2h = _extractH2hList(_asMap(hDecoded), null, mMap);
+            mappedH2h = _extractH2hList(_asMap(hDecoded), g, mMap);
+
+            // If still empty, try treating whole response as list source
+            if (mappedH2h.isEmpty) {
+              mappedH2h = _extractH2hList(hDecoded, null, mMap);
+            }
           }
         } catch (_) {}
       }
