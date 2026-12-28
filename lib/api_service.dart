@@ -20,33 +20,96 @@ class ApiService {
   }
 
   static void _applyScoreFallbacks(Map<dynamic, dynamic> mMap) {
-    int? home = _tryParseInt(mMap['scoreHome'] ?? mMap['homeScore']);
-    int? away = _tryParseInt(mMap['scoreAway'] ?? mMap['awayScore']);
+    int? home = _tryParseInt(
+      mMap['scoreHome'] ??
+          mMap['homeScore'] ??
+          mMap['home_score'] ??
+          mMap['goalsHome'] ??
+          mMap['homeGoals'],
+    );
+    int? away = _tryParseInt(
+      mMap['scoreAway'] ??
+          mMap['awayScore'] ??
+          mMap['away_score'] ??
+          mMap['goalsAway'] ??
+          mMap['awayGoals'],
+    );
 
+    // goals object
     final goals = _asMap(mMap['goals']);
     if (goals != null) {
-      home ??= _tryParseInt(goals['home']);
-      away ??= _tryParseInt(goals['away']);
+      home ??= _tryParseInt(goals['home'] ?? goals['homeScore'] ?? goals['scoreHome']);
+      away ??= _tryParseInt(goals['away'] ?? goals['awayScore'] ?? goals['scoreAway']);
     }
 
+    // score object (fullTime / ft / regular)
     final score = _asMap(mMap['score']);
     if (score != null) {
-      home ??= _tryParseInt(score['home']);
-      away ??= _tryParseInt(score['away']);
-      final ft = _asMap(score['fullTime']);
+      home ??= _tryParseInt(score['home'] ?? score['homeScore'] ?? score['scoreHome']);
+      away ??= _tryParseInt(score['away'] ?? score['awayScore'] ?? score['scoreAway']);
+      final ft = _asMap(score['fullTime'] ?? score['ft'] ?? score['regular']);
       if (ft != null) {
-        home ??= _tryParseInt(ft['home']);
-        away ??= _tryParseInt(ft['away']);
+        home ??= _tryParseInt(ft['home'] ?? ft['homeScore']);
+        away ??= _tryParseInt(ft['away'] ?? ft['awayScore']);
+      }
+      final current = _asMap(score['current']);
+      if (current != null) {
+        home ??= _tryParseInt(current['home']);
+        away ??= _tryParseInt(current['away']);
       }
     }
 
-    final details = _asMap(mMap['details']);
-    final dScore = _asMap(details?['score']);
-    if (dScore != null) {
-      home ??= _tryParseInt(dScore['home'] ?? dScore['scoreHome']);
-      away ??= _tryParseInt(dScore['away'] ?? dScore['scoreAway']);
+    // result object
+    final result = _asMap(mMap['result']);
+    if (result != null) {
+      home ??= _tryParseInt(result['home'] ?? result['homeScore'] ?? result['scoreHome']);
+      away ??= _tryParseInt(result['away'] ?? result['awayScore'] ?? result['scoreAway']);
     }
 
+    // competitors (common in 365Scores)
+    final homeComp = _asMap(mMap['homeCompetitor'] ?? mMap['homeTeam']);
+    final awayComp = _asMap(mMap['awayCompetitor'] ?? mMap['awayTeam']);
+    if (homeComp != null) {
+      home ??= _tryParseInt(homeComp['score'] ?? homeComp['goals']);
+    }
+    if (awayComp != null) {
+      away ??= _tryParseInt(awayComp['score'] ?? awayComp['goals']);
+    }
+
+    // details.score
+    final details = _asMap(mMap['details']);
+    if (details != null) {
+      home ??= _tryParseInt(details['scoreHome'] ?? details['homeScore']);
+      away ??= _tryParseInt(details['scoreAway'] ?? details['awayScore']);
+      final dScore = _asMap(details['score']);
+      if (dScore != null) {
+        home ??= _tryParseInt(dScore['home'] ?? dScore['scoreHome'] ?? dScore['homeScore']);
+        away ??= _tryParseInt(dScore['away'] ?? dScore['scoreAway'] ?? dScore['awayScore']);
+      }
+      final dHome = _asMap(details['homeCompetitor']);
+      final dAway = _asMap(details['awayCompetitor']);
+      if (dHome != null) home ??= _tryParseInt(dHome['score']);
+      if (dAway != null) away ??= _tryParseInt(dAway['score']);
+    }
+
+    // string scores like "2-1" or "2 : 1"
+    if (home == null || away == null) {
+      final raw = (mMap['scoreText'] ??
+              mMap['resultText'] ??
+              mMap['ftScore'] ??
+              mMap['finalScore'] ??
+              mMap['score'] ??
+              '')
+          .toString()
+          .trim();
+      final match = RegExp(r'(\d+)\s*[-:]\s*(\d+)').firstMatch(raw);
+      if (match != null) {
+        home ??= int.tryParse(match.group(1)!);
+        away ??= int.tryParse(match.group(2)!);
+      }
+    }
+
+    // Always write back so UI never stays on null when we found a value
     if (home != null) mMap['scoreHome'] = home;
     if (away != null) mMap['scoreAway'] = away;
   }
@@ -249,23 +312,33 @@ class ApiService {
         if (newStatus != 'NS') {
           final homeComp = _asMap(g['homeCompetitor']) ?? <dynamic, dynamic>{};
           final awayComp = _asMap(g['awayCompetitor']) ?? <dynamic, dynamic>{};
-          final newHome = (homeComp['score'] as num?)?.toInt() ?? 0;
-          final newAway = (awayComp['score'] as num?)?.toInt() ?? 0;
+          final newHome = _tryParseInt(homeComp['score'] ?? homeComp['goals']);
+          final newAway = _tryParseInt(awayComp['score'] ?? awayComp['goals']);
           final newMin = newStatus == 'LIVE'
               ? (g['gameTimeDisplay']?.toString() ??
                   (g['gameTime'] != null ? "${g['gameTime']}'" : 'مباشر'))
               : null;
 
+          bool scoreChanged = false;
+          if (newHome != null && m['scoreHome'] != newHome) {
+            m['scoreHome'] = newHome;
+            scoreChanged = true;
+          }
+          if (newAway != null && m['scoreAway'] != newAway) {
+            m['scoreAway'] = newAway;
+            scoreChanged = true;
+          }
+
           if (m['status'] != newStatus ||
-              m['scoreHome'] != newHome ||
-              m['scoreAway'] != newAway ||
+              scoreChanged ||
               m['minute'] != newMin) {
             m['status'] = newStatus;
-            m['scoreHome'] = newHome;
-            m['scoreAway'] = newAway;
-            m['minute'] = newMin;
+            if (newMin != null) m['minute'] = newMin;
             changed = true;
           }
+
+          // Ensure fallbacks also run on this match
+          _applyScoreFallbacks(m);
         }
       }
       return changed;
@@ -746,17 +819,42 @@ class ApiService {
       final homeId = homeComp['id'];
       final statusGroup = g['statusGroup'];
 
+      // Always try to pull scores from competitors / game object
+      final apiHome = _tryParseInt(homeComp['score'] ?? homeComp['goals']);
+      final apiAway = _tryParseInt(awayComp['score'] ?? awayComp['goals']);
+      if (apiHome != null) mMap['scoreHome'] = apiHome;
+      if (apiAway != null) mMap['scoreAway'] = apiAway;
+
+      // Also merge other score shapes from the game payload
+      final scoreBag = _asMap(g);
+      if (scoreBag != null) {
+        // temporarily put competitors so _applyScoreFallbacks can see them
+        scoreBag['homeCompetitor'] = homeComp;
+        scoreBag['awayCompetitor'] = awayComp;
+        _applyScoreFallbacks(scoreBag);
+        if (scoreBag['scoreHome'] != null) {
+          mMap['scoreHome'] = scoreBag['scoreHome'];
+        }
+        if (scoreBag['scoreAway'] != null) {
+          mMap['scoreAway'] = scoreBag['scoreAway'];
+        }
+      }
+
       if (statusGroup == 3 || statusGroup == 4) {
         mMap['status'] = statusGroup == 3 ? 'LIVE' : 'FT';
-        mMap['scoreHome'] =
-            (homeComp['score'] as num?)?.toInt() ?? mMap['scoreHome'] ?? 0;
-        mMap['scoreAway'] =
-            (awayComp['score'] as num?)?.toInt() ?? mMap['scoreAway'] ?? 0;
         if (statusGroup == 3) {
           mMap['minute'] = g['gameTimeDisplay']?.toString() ??
               (g['gameTime'] != null ? "${g['gameTime']}'" : mMap['minute']);
         }
+      } else if (statusGroup == 4 ||
+          (g['statusText']?.toString().toLowerCase().contains('end') == true) ||
+          (g['shortStatusText']?.toString().toLowerCase().contains('end') ==
+              true)) {
+        mMap['status'] = 'FT';
       }
+
+      // Final pass on the match map itself
+      _applyScoreFallbacks(mMap);
 
       final venueMap = _asMap(g['venue']);
       final venue = venueMap?['name']?.toString() ?? '';
