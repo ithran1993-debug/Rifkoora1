@@ -302,14 +302,6 @@ class ApiService {
     return dataMap;
   }
 
-  static String _matchKey(Map m) {
-    final id = (m['id'] ?? '').toString().trim();
-    if (id.isNotEmpty) return 'id:$id';
-    final home = (m['home'] ?? '').toString().trim().toLowerCase();
-    final away = (m['away'] ?? '').toString().trim().toLowerCase();
-    return 'teams:$home|$away';
-  }
-
   static Future<bool> pollLiveMatchesFrom365(
     List<dynamic> matches,
     String todayIso,
@@ -354,8 +346,10 @@ class ApiService {
         }
         final hc = _asMap(gMap['homeCompetitor']) ?? const {};
         final ac = _asMap(gMap['awayCompetitor']) ?? const {};
-        final hn = (hc['name'] ?? hc['shortName'] ?? '').toString().trim().toLowerCase();
-        final an = (ac['name'] ?? ac['shortName'] ?? '').toString().trim().toLowerCase();
+        final hn =
+            (hc['name'] ?? hc['shortName'] ?? '').toString().trim().toLowerCase();
+        final an =
+            (ac['name'] ?? ac['shortName'] ?? '').toString().trim().toLowerCase();
         if (hn.isNotEmpty && an.isNotEmpty) {
           gameByTeams['$hn|$an'] = gMap;
         }
