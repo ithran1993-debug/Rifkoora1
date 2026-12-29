@@ -61,6 +61,19 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     return fallback;
   }
 
+  int? _tryParseScore(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    final s = value.toString().trim();
+    if (s.isEmpty || s == '-' || s.toLowerCase() == 'null') return null;
+    // أحياناً تجي "1-" أو "1 "
+    final cleaned = s.replaceAll(RegExp(r'[^0-9-]'), '');
+    final m = RegExp(r'^-?\d+').firstMatch(cleaned);
+    if (m != null) return int.tryParse(m.group(0)!);
+    return int.tryParse(s);
+  }
+
   String _normalizeStatus(Map<String, dynamic> m) {
     final raw = (m['status'] ?? m['statusShort'] ?? m['state'] ?? '')
         .toString()
@@ -75,6 +88,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
       'COMPLETED',
       'FINAL',
       'CLOSED',
+      'ENDED',
     }.contains(raw)) {
       return 'FT';
     }
@@ -91,9 +105,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     }.contains(raw)) {
       return 'LIVE';
     }
-    if (raw.isEmpty && (m['scoreHome'] != null || m['scoreAway'] != null)) {
-      return 'FT';
-    }
+    // لا نعتبر وجود أرقام نتيجة = انتهت، لأن بعض المصادر ترسل 0-0 قبل البداية
     return raw.isEmpty ? 'NS' : raw;
   }
 
@@ -306,7 +318,12 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
         .toList();
     final status = _normalizeStatus(m);
     final isLive = widget.isLive || status == 'LIVE';
-    final hasScore = m['scoreHome'] != null && m['scoreAway'] != null;
+    // نعرض النتيجة فقط إذا المباراة مباشرة أو انتهت
+    final showScore = isLive || status == 'FT';
+    final homeScoreRaw = m['scoreHome'];
+    final awayScoreRaw = m['scoreAway'];
+    final homeScore = _tryParseScore(homeScoreRaw);
+    final awayScore = _tryParseScore(awayScoreRaw);
 
     final tabs = [
       'الأحداث',
@@ -401,9 +418,11 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                           Column(
                             children: [
                               Text(
-                                (!isLive && status == 'NS' && !hasScore)
-                                    ? widget.localTime
-                                    : '${m['scoreHome'] ?? 0} - ${m['scoreAway'] ?? 0}',
+                                showScore
+                                    ? '${homeScore ?? 0} - ${awayScore ?? 0}'
+                                    : (widget.localTime.isNotEmpty
+                                        ? widget.localTime
+                                        : '--:--'),
                                 style: TextStyle(
                                   color: widget.isDark
                                       ? Colors.white
@@ -430,7 +449,11 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                                       ? (widget.liveMinute.isNotEmpty
                                           ? widget.liveMinute
                                           : 'LIVE')
-                                      : (status == 'FT' ? 'انتهت' : 'لم تبدأ'),
+                                      : (status == 'FT'
+                                          ? 'انتهت'
+                                          : (status == 'HT'
+                                              ? 'استراحة'
+                                              : 'لم تبدأ')),
                                   style: TextStyle(
                                     color: isLive
                                         ? Colors.black
