@@ -292,9 +292,11 @@ class ApiService {
 
     if (dataMap['matches'] is List) {
       final matchesList = List<dynamic>.from(dataMap['matches'] as List);
+      final todayIso = toLocalIsoDate(DateTime.now());
       for (final rawMatch in matchesList) {
         if (rawMatch is Map) {
           _applyScoreFallbacks(rawMatch);
+          _markPastMatchFinishedIfNeeded(rawMatch, todayIso);
         }
       }
       _cachedAllMatches = matchesList;
@@ -302,24 +304,22 @@ class ApiService {
     return dataMap;
   }
 
+  /// يحدّث النتائج والحالات من 365 لأي تاريخ (اليوم أو أيام سابقة)
+  /// [dateIso] بصيغة yyyy-MM-dd
   static Future<bool> pollLiveMatchesFrom365(
     List<dynamic> matches,
-    String todayIso,
+    String dateIso,
   ) async {
     _cachedAllMatches = matches;
     for (final rawMatch in matches) {
       if (rawMatch is Map) {
         _applyScoreFallbacks(rawMatch);
+        _markPastMatchFinishedIfNeeded(rawMatch, dateIso);
       }
     }
 
-    final hasToday = matches.any(
-      (m) => m is Map && getLocalMatchDate(m, todayIso) == todayIso,
-    );
-    if (!hasToday) return false;
-
     try {
-      final parts = todayIso.split('-');
+      final parts = dateIso.split('-');
       if (parts.length != 3) return false;
       final dateParam = '${parts[2]}/${parts[1]}/${parts[0]}';
       final uri =
@@ -346,10 +346,14 @@ class ApiService {
         }
         final hc = _asMap(gMap['homeCompetitor']) ?? const {};
         final ac = _asMap(gMap['awayCompetitor']) ?? const {};
-        final hn =
-            (hc['name'] ?? hc['shortName'] ?? '').toString().trim().toLowerCase();
-        final an =
-            (ac['name'] ?? ac['shortName'] ?? '').toString().trim().toLowerCase();
+        final hn = (hc['name'] ?? hc['shortName'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+        final an = (ac['name'] ?? ac['shortName'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
         if (hn.isNotEmpty && an.isNotEmpty) {
           gameByTeams['$hn|$an'] = gMap;
         }
@@ -358,6 +362,11 @@ class ApiService {
       bool changed = false;
       for (final m in matches) {
         if (m is! Map) continue;
+
+        // نحدّث فقط مباريات نفس التاريخ المطلوب
+        final matchDate = getLocalMatchDate(m, dateIso);
+        if (matchDate != dateIso) continue;
+
         final id = (m['id'] ?? '').toString().trim();
         final hn = (m['home'] ?? '').toString().trim().toLowerCase();
         final an = (m['away'] ?? '').toString().trim().toLowerCase();
@@ -370,8 +379,22 @@ class ApiService {
         final newHome = _tryParseInt(homeComp['score'] ?? homeComp['goals']);
         final newAway = _tryParseInt(awayComp['score'] ?? awayComp['goals']);
 
-        if (newStatus != 'NS' || (newHome != null && newAway != null)) {
-          final newMin = newStatus == 'LIVE'
+        // أيام سابقة: حتى لو المصدر ما صنفها FT، لو فيها نتيجة نعتبرها انتهت
+        final isPastDay = _isPastIsoDate(dateIso);
+        String effectiveStatus = newStatus;
+        if (isPastDay &&
+            newStatus == 'NS' &&
+            newHome != null &&
+            newAway != null) {
+          effectiveStatus = 'FT';
+        }
+        if (isPastDay && newStatus == 'LIVE') {
+          effectiveStatus = 'FT';
+        }
+
+        if (effectiveStatus != 'NS' ||
+            (newHome != null && newAway != null)) {
+          final newMin = effectiveStatus == 'LIVE'
               ? (g['gameTimeDisplay']?.toString() ??
                   (g['gameTime'] != null ? "${g['gameTime']}'" : 'مباشر'))
               : null;
@@ -386,13 +409,13 @@ class ApiService {
             scoreChanged = true;
           }
 
-          if (m['status'] != newStatus ||
+          if (m['status'] != effectiveStatus ||
               scoreChanged ||
               (newMin != null && m['minute'] != newMin)) {
-            m['status'] = newStatus;
+            m['status'] = effectiveStatus;
             if (newMin != null) {
               m['minute'] = newMin;
-            } else if (newStatus == 'FT') {
+            } else if (effectiveStatus == 'FT') {
               m.remove('minute');
             }
             changed = true;
@@ -402,6 +425,55 @@ class ApiService {
       return changed;
     } catch (_) {
       return false;
+    }
+  }
+
+  static bool _isPastIsoDate(String dateIso) {
+    try {
+      final parts = dateIso.split('-');
+      if (parts.length != 3) return false;
+      final d = DateTime(
+        int.parse(parts[0]),
+        int.parse(parts[1]),
+        int.parse(parts[2]),
+      );
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      return d.isBefore(today);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// لو المباراة في يوم سابق وفيها نتيجة → status = FT
+  static void _markPastMatchFinishedIfNeeded(
+    Map<dynamic, dynamic> m,
+    String selectedDateIso,
+  ) {
+    final st = (m['status'] ?? '').toString().trim().toUpperCase();
+    if (const {
+      'FT',
+      'AET',
+      'PEN',
+      'FINISHED',
+      'ENDED',
+      'FINAL',
+      'CLOSED',
+      'PST',
+      'CANC',
+      'SUSP',
+    }.contains(st)) {
+      return;
+    }
+
+    final matchDate = getLocalMatchDate(m, selectedDateIso);
+    if (!_isPastIsoDate(matchDate)) return;
+
+    final home = _tryParseInt(m['scoreHome']);
+    final away = _tryParseInt(m['scoreAway']);
+    if (home != null && away != null) {
+      m['status'] = 'FT';
+      m.remove('minute');
     }
   }
 
