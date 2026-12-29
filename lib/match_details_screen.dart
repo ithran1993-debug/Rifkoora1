@@ -22,11 +22,14 @@ class MatchLineupData {
   final String formation;
   final List<String> startXI;
   final List<String> substitutes;
+  /// true = تشكيلة رسمية مؤكدة، false = متوقعة
+  final bool isConfirmed;
 
   const MatchLineupData({
     required this.formation,
     required this.startXI,
     required this.substitutes,
+    this.isConfirmed = false,
   });
 }
 
@@ -79,7 +82,7 @@ class StandingRowItem {
 class MatchDetailsScreen extends StatefulWidget {
   final FootballMatch match;
   final Future<List<MatchEventItem>> Function()? onLoadEvents;
-  final Future> Function()? onLoadLineups;
+  final Future<Map<String, MatchLineupData>> Function()? onLoadLineups;
   final Future<List<MatchStatItem>> Function()? onLoadStatistics;
   final Future<List<HeadToHeadItem>> Function()? onLoadHeadToHead;
   final Future<List<StandingRowItem>> Function()? onLoadStandings;
@@ -105,7 +108,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   bool _isRefreshing = false;
 
   late Future<List<MatchEventItem>> _eventsFuture;
-  late Future> _lineupsFuture;
+  late Future<Map<String, MatchLineupData>> _lineupsFuture;
   late Future<List<MatchStatItem>> _statsFuture;
   late Future<List<HeadToHeadItem>> _h2hFuture;
   late Future<List<StandingRowItem>> _standingsFuture;
@@ -163,6 +166,13 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     super.dispose();
   }
 
+  String _formatKickoff(DateTime date) {
+    final local = date.toLocal();
+    final h = local.hour.toString().padLeft(2, '0');
+    final m = local.minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
   @override
   Widget build(BuildContext context) {
     final match = widget.match;
@@ -174,19 +184,25 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     final Color cardColor = isDark ? const Color(0xFF161B22) : Colors.white;
     final Color mutedColor = theme.colorScheme.onSurfaceVariant;
 
+    // نعرض النتيجة فقط إذا المباراة مباشرة أو انتهت
+    final bool showScore = match.isLive || match.isFinished;
+
+    final String centerScoreOrTime = showScore
+        ? '${match.homeScore ?? 0}  -  ${match.awayScore ?? 0}'
+        : _formatKickoff(match.date);
+
     final String statusText = match.isLive
         ? (match.elapsed != null ? "${match.elapsed}'" : 'مباشر')
         : match.isFinished
             ? 'انتهت'
-            : (match.statusLong.isNotEmpty ? match.statusLong : 'لم تبدأ');
+            : 'لم تبدأ';
 
     final Color statusBg = match.isLive
         ? const Color(0xFF3A1215)
         : theme.colorScheme.primary.withValues(alpha: 0.12);
 
-    final Color statusFg = match.isLive
-        ? const Color(0xFFFF5A5F)
-        : theme.colorScheme.primary;
+    final Color statusFg =
+        match.isLive ? const Color(0xFFFF5A5F) : theme.colorScheme.primary;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -197,8 +213,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
             SliverAppBar(
               pinned: true,
               elevation: 0,
-              backgroundColor:
-                  isDark ? const Color(0xFF0F141A) : Colors.white,
+              backgroundColor: isDark ? const Color(0xFF0F141A) : Colors.white,
               foregroundColor: isDark ? Colors.white : Colors.black87,
               centerTitle: true,
               title: Text(
@@ -237,9 +252,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                             child: Column(
                               children: [
                                 Text(
-                                  '${match.homeScore ?? '-'}  -  ${match.awayScore ?? '-'}',
-                                  style: const TextStyle(
-                                    fontSize: 28,
+                                  centerScoreOrTime,
+                                  style: TextStyle(
+                                    fontSize: showScore ? 28 : 26,
                                     fontWeight: FontWeight.w900,
                                   ),
                                 ),
@@ -447,7 +462,7 @@ class _DetailsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dt = match.date;
+    final dt = match.date.toLocal();
     final dateStr =
         '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
     final timeStr =
@@ -504,7 +519,7 @@ class _DetailsTab extends StatelessWidget {
 
 class _LineupsTab extends StatelessWidget {
   final FootballMatch match;
-  final Future> future;
+  final Future<Map<String, MatchLineupData>> future;
   final Color cardColor;
   final int selectedIndex;
   final ValueChanged<int> onSelectTeam;
@@ -551,7 +566,7 @@ class _LineupsTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        FutureBuilder>(
+        FutureBuilder<Map<String, MatchLineupData>>(
           future: future,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
@@ -584,6 +599,10 @@ class _LineupsTab extends StatelessWidget {
               );
             }
 
+            final isConfirmed = lineup!.isConfirmed;
+            final titleLabel =
+                isConfirmed ? 'التشكيلة الأساسية' : 'التشكيلة المتوقعة';
+
             return Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -593,15 +612,42 @@ class _LineupsTab extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'الخطة: ${lineup!.formation.isEmpty ? "غير محددة" : lineup.formation}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'الخطة: ${lineup.formation.isEmpty ? "غير محددة" : lineup.formation}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: isConfirmed
+                              ? const Color(0xFF0A84FF).withValues(alpha: 0.15)
+                              : Colors.orange.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          isConfirmed ? 'رسمية' : 'متوقعة',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: isConfirmed
+                                ? const Color(0xFF0A84FF)
+                                : Colors.orange.shade800,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   if (hasStartXI) ...[
-                    const Text(
-                      'التشكيلة الأساسية',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    Text(
+                      titleLabel,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                     const SizedBox(height: 6),
                     ...lineup.startXI.map((p) => Padding(
