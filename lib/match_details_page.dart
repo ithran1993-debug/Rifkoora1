@@ -234,19 +234,41 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     Map<String, dynamic> m,
     Map<String, dynamic> lineups,
   ) {
-    if (lineups['isPredicted'] == true || lineups['predicted'] == true) {
+    if (lineups['isPredicted'] == true ||
+        lineups['predicted'] == true ||
+        lineups['isOfficial'] == false) {
       return true;
+    }
+    if (lineups['isConfirmed'] == true || lineups['isOfficial'] == true) {
+      return false;
     }
     final home = _asMap(lineups['home']);
     final away = _asMap(lineups['away']);
     if (home['isPredicted'] == true || away['isPredicted'] == true) {
       return true;
     }
-    if (d['predictedLineups'] is Map || d['predicted_lineups'] is Map) {
-      return d['lineups'] == null ||
-          (d['lineups'] is Map && (d['lineups'] as Map).isEmpty);
+    if (home['isConfirmed'] == true ||
+        away['isConfirmed'] == true ||
+        home['isOfficial'] == true ||
+        away['isOfficial'] == true) {
+      return false;
     }
-    return m['predictedLineups'] is Map || m['predicted_lineups'] is Map;
+    if (d['predictedLineups'] is Map || d['predicted_lineups'] is Map) {
+      final official = d['lineups'];
+      if (official == null ||
+          (official is Map && (official as Map).isEmpty)) {
+        return true;
+      }
+    }
+    if (m['predictedLineups'] is Map || m['predicted_lineups'] is Map) {
+      return true;
+    }
+    // قبل صافرة البداية غالباً التشكيلة متوقعة
+    final st = (m['status'] ?? '').toString().toUpperCase();
+    if (st == 'NS' || st == 'TBD' || st == 'SCHEDULED' || st.isEmpty) {
+      return true;
+    }
+    return false;
   }
 
   Map<String, dynamic> _extractTeamLineup(
@@ -356,7 +378,7 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                               color: widget.isDark
                                   ? Colors.white
                                   : Colors.black87),
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: () => Navigator.pop(context, true),
                         ),
                         Expanded(
                           child: Text(
@@ -945,22 +967,45 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
           ),
         ),
 
-        // الخطة + متوقعة
-        if (formation.isNotEmpty || isPredicted)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              [
-                if (formation.isNotEmpty) 'الخطة: $formation',
-                if (isPredicted) 'تشكيلة متوقعة',
-              ].join(' • '),
-              style: const TextStyle(
-                color: _gold,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
+        // الخطة + متوقعة / رسمية
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+          child: Row(
+            children: [
+              if (formation.isNotEmpty)
+                Expanded(
+                  child: Text(
+                    'الخطة: $formation',
+                    style: const TextStyle(
+                      color: _gold,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isPredicted
+                      ? Colors.orange.withValues(alpha: 0.18)
+                      : _accent.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  isPredicted ? 'تشكيلة متوقعة' : 'التشكيلة الأساسية',
+                  style: TextStyle(
+                    color: isPredicted ? Colors.orange.shade300 : _accent,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
+        ),
 
         // المدرب
         if (coachName.isNotEmpty)
@@ -1010,11 +1055,13 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
                   padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
                   children: [
                     if (players.isNotEmpty) ...[
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
                         child: Text(
-                          'التشكيلة الأساسية',
-                          style: TextStyle(
+                          isPredicted
+                              ? 'التشكيلة المتوقعة'
+                              : 'التشكيلة الأساسية',
+                          style: const TextStyle(
                             color: _gold,
                             fontWeight: FontWeight.w700,
                             fontSize: 13,
