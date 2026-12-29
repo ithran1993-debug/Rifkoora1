@@ -39,6 +39,7 @@ class MatchCard extends StatelessWidget {
       'COMPLETED',
       'FINAL',
       'CLOSED',
+      'ENDED',
       'انتهت',
     }.contains(raw)) {
       return 'FT';
@@ -55,25 +56,54 @@ class MatchCard extends StatelessWidget {
           'BT',
           'P',
           'مباشر',
+          'استراحة',
         }.contains(raw)) {
       return 'LIVE';
     }
-    if (const {'NS', 'SCHEDULED', 'TBD', 'لم تبدأ'}.contains(raw)) {
+    if (const {
+      'NS',
+      'SCHEDULED',
+      'TBD',
+      'NOT STARTED',
+      'لم تبدأ',
+    }.contains(raw)) {
       return 'NS';
     }
-    return raw;
+    if (const {'PST', 'POSTPONED', 'مؤجلة'}.contains(raw)) return 'PST';
+    if (const {'CANC', 'CANCELLED', 'ألغيت'}.contains(raw)) return 'CANC';
+    if (const {'SUSP', 'SUSPENDED', 'متوقفة'}.contains(raw)) return 'SUSP';
+    return raw.isEmpty ? 'NS' : raw;
+  }
+
+  /// نتيجة رقمية حقيقية (ليست فارغة وليست مجرد شرطة)
+  int? _parseScore(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty || s == '-' || s.toLowerCase() == 'null') return null;
+    final cleaned = s.replaceAll(RegExp(r'[^0-9-]'), '');
+    final m = RegExp(r'^-?\d+').firstMatch(cleaned);
+    if (m == null) return null;
+    return int.tryParse(m.group(0)!);
   }
 
   String _statusLabel(String normalized) {
     switch (normalized) {
       case 'LIVE':
-        return status.trim().isNotEmpty ? status.trim() : 'مباشر';
+        // لو status فيه دقيقة مثل "67'" نعرضها
+        final s = status.trim();
+        if (s.isNotEmpty && s != 'LIVE' && s != 'مباشر') return s;
+        return 'مباشر';
       case 'FT':
         return 'انتهت';
       case 'NS':
-        return time.trim().isNotEmpty ? time.trim() : 'لم تبدأ';
+        return 'لم تبدأ';
+      case 'PST':
+        return 'مؤجلة';
+      case 'CANC':
+        return 'ألغيت';
+      case 'SUSP':
+        return 'متوقفة';
       default:
-        return status.trim().isNotEmpty ? status.trim() : time.trim();
+        return status.trim().isNotEmpty ? status.trim() : 'لم تبدأ';
     }
   }
 
@@ -81,11 +111,27 @@ class MatchCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final normalized = _normalizedStatus();
+
+    final home = _parseScore(homeScore);
+    final away = _parseScore(awayScore);
+
+    // نعرض النتيجة فقط إذا المباراة مباشرة أو انتهت
+    // (حتى لو المصدر أرسل 0-0 قبل البداية لا نعرضها)
+    final showScore = normalized == 'LIVE' || normalized == 'FT';
+
+    final String centerTopText;
+    if (showScore) {
+      centerTopText = '${home ?? 0} - ${away ?? 0}';
+    } else if (normalized == 'PST' ||
+        normalized == 'CANC' ||
+        normalized == 'SUSP') {
+      centerTopText = _statusLabel(normalized);
+    } else {
+      // لم تبدأ → الوقت فقط
+      centerTopText = time.trim().isNotEmpty ? time.trim() : '--:--';
+    }
+
     final showLiveBadge = isLive || normalized == 'LIVE';
-    final hasScore = homeScore.trim().isNotEmpty && awayScore.trim().isNotEmpty;
-    final centerTopText = (normalized == 'NS' && !hasScore)
-        ? (time.trim().isNotEmpty ? time.trim() : 'لم تبدأ')
-        : '${homeScore.trim().isEmpty ? '0' : homeScore.trim()} - ${awayScore.trim().isEmpty ? '0' : awayScore.trim()}';
 
     final cardContent = Container(
       margin: const EdgeInsets.symmetric(
@@ -157,14 +203,18 @@ class MatchCard extends StatelessWidget {
                   Text(
                     centerTopText,
                     textDirection: TextDirection.ltr,
-                    style: const TextStyle(
-                      fontSize: 23,
+                    style: TextStyle(
+                      fontSize: showScore ? 23 : 20,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    _statusLabel(normalized),
+                    showScore
+                        ? _statusLabel(normalized)
+                        : (normalized == 'NS'
+                            ? 'لم تبدأ'
+                            : _statusLabel(normalized)),
                     style: TextStyle(
                       fontSize: 11,
                       color: showLiveBadge
