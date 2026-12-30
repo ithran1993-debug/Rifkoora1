@@ -125,7 +125,7 @@ class MatchService {
     }
   }
 
-  Future> fetchMatchLineups(int fixtureId) async {
+  Future<Map<String, MatchLineupData>> fetchMatchLineups(int fixtureId) async {
     try {
       final json =
           await _getJsonMap('/fixtures/lineups', {'fixture': '$fixtureId'});
@@ -199,10 +199,14 @@ class MatchService {
         }).where((s) => s.isNotEmpty).toList();
       }
 
+      // API-Football: وجود startXI يعني غالباً رسمية بعد الإعلان
+      final startXI = mapPlayers(m['startXI']);
+      final subs = mapPlayers(m['substitutes']);
       result[key] = MatchLineupData(
         formation: (m['formation'] ?? 'غير محددة').toString(),
-        startXI: mapPlayers(m['startXI']),
-        substitutes: mapPlayers(m['substitutes']),
+        startXI: startXI,
+        substitutes: subs,
+        isConfirmed: startXI.isNotEmpty,
       );
     }
 
@@ -361,7 +365,7 @@ class MatchService {
     }).toList();
   }
 
-  Future> _getJsonMap(
+  Future<Map<String, dynamic>> _getJsonMap(
     String path,
     Map<String, String> query,
   ) async {
