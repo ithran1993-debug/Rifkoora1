@@ -216,8 +216,8 @@ class _MatchesScreenState extends State<MatchesScreen>
     }
   }
 
-  void _openMatchDetails(FootballMatch match) {
-    Navigator.push(
+  Future<void> _openMatchDetails(FootballMatch match) async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => MatchDetailsScreen(
@@ -232,6 +232,10 @@ class _MatchesScreenState extends State<MatchesScreen>
         ),
       ),
     );
+    // بعد الرجوع: أعد جلب القائمة حتى تظهر FT والنتيجة
+    if (mounted) {
+      await _loadMatches(showLoading: false);
+    }
   }
 
   void _toggleLeague(String key) {
@@ -705,12 +709,22 @@ class _MatchesScreenState extends State<MatchesScreen>
         DateTime(localMatchDate.year, localMatchDate.month, localMatchDate.day)
             .isBefore(DateTime(now.year, now.month, now.day));
     final hasScores = match.homeScore != null && match.awayScore != null;
+
+    // يوم سابق: أي مباراة غير مؤجلة/ملغاة ومعها نتيجة = انتهت
     if (isPastDay &&
-        hasScores &&
         raw != 'PST' &&
         raw != 'CANC' &&
-        raw != 'SUSP') {
-      return 'FT';
+        raw != 'SUSP' &&
+        raw != 'TBD') {
+      if (hasScores) return 'FT';
+      // حتى بدون نتيجة ظاهرة من المصدر، بعد مرور اليوم غالباً انتهت
+      // لكن نفضل NS فقط إذا فعلاً ما في scores والوقت كان مستقبلي خطأً
+      if (raw == 'NS' || raw.isEmpty) {
+        // إن وقت المباراة مضى بأكثر من ساعتين نعتبرها انتهت للعرض
+        if (localMatchDate.isBefore(now.subtract(const Duration(hours: 2)))) {
+          return 'FT';
+        }
+      }
     }
 
     return raw.isEmpty ? 'NS' : raw;
