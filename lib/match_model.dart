@@ -88,22 +88,42 @@ class FootballMatch {
         ? _toString(awayMap['name'])
         : _toString(json['away'] ?? json['awayTeam']);
 
-    final homeScore = _nullableInt(
+    int? homeScore = _nullableInt(
       json['scoreHome'] ??
           json['homeScore'] ??
           json['goalsHome'] ??
           json['home_goals'] ??
           scoreMap['home'] ??
-          fullTimeMap['home'],
+          fullTimeMap['home'] ??
+          homeMap['score'] ??
+          homeMap['goals'],
     );
-    final awayScore = _nullableInt(
+    int? awayScore = _nullableInt(
       json['scoreAway'] ??
           json['awayScore'] ??
           json['goalsAway'] ??
           json['away_goals'] ??
           scoreMap['away'] ??
-          fullTimeMap['away'],
+          fullTimeMap['away'] ??
+          awayMap['score'] ??
+          awayMap['goals'],
     );
+
+    // نص نتيجة مثل "2-1"
+    if (homeScore == null || awayScore == null) {
+      final rawScore = _toString(
+        json['scoreText'] ??
+            json['resultText'] ??
+            json['ftScore'] ??
+            json['result'] ??
+            json['score'],
+      ).trim();
+      final m = RegExp(r'(\d+)\s*[-:]\s*(\d+)').firstMatch(rawScore);
+      if (m != null) {
+        homeScore ??= int.tryParse(m.group(1)!);
+        awayScore ??= int.tryParse(m.group(2)!);
+      }
+    }
 
     final rawStatus = _toString(
       json['status'] ?? json['statusShort'] ?? json['state'],
@@ -159,6 +179,15 @@ class FootballMatch {
         ? Map<String, dynamic>.from(json['goals'])
         : <String, dynamic>{};
 
+    final score = json['score'] is Map
+        ? Map<String, dynamic>.from(json['score'])
+        : <String, dynamic>{};
+    final fullTime = score['fulltime'] is Map
+        ? Map<String, dynamic>.from(score['fulltime'])
+        : (score['fullTime'] is Map
+            ? Map<String, dynamic>.from(score['fullTime'])
+            : <String, dynamic>{});
+
     final home = teams['home'] is Map
         ? Map<String, dynamic>.from(teams['home'])
         : <String, dynamic>{};
@@ -176,8 +205,12 @@ class FootballMatch {
         : <String, dynamic>{};
 
     final rawStatus = _toString(statusData['short']).trim();
-    final homeScore = _nullableInt(goals['home']);
-    final awayScore = _nullableInt(goals['away']);
+    int? homeScore = _nullableInt(goals['home']) ??
+        _nullableInt(fullTime['home']) ??
+        _nullableInt(home['score']);
+    int? awayScore = _nullableInt(goals['away']) ??
+        _nullableInt(fullTime['away']) ??
+        _nullableInt(away['score']);
     final parsedDate =
         DateTime.tryParse(_toString(fixture['date'])) ?? DateTime.now();
 
@@ -234,6 +267,26 @@ class FootballMatch {
     };
     if (finishedSet.contains(s)) return 'FT';
 
+    const postponedSet = {
+      'PST',
+      'POSTP',
+      'POSTPONED',
+      'CANC',
+      'CANCELLED',
+      'ABD',
+      'ABANDONED',
+      'SUSP',
+      'SUSPENDED',
+      'مؤجلة',
+      'ألغيت',
+      'متوقفة',
+    };
+    if (postponedSet.contains(s)) {
+      if (s.contains('CANC') || s.contains('ألغ')) return 'CANC';
+      if (s.contains('SUSP') || s.contains('متو')) return 'SUSP';
+      return 'PST';
+    }
+
     const liveSet = {
       'LIVE',
       'IN_PLAY',
@@ -242,20 +295,64 @@ class FootballMatch {
       '2H',
       'ET',
       'P',
+      'BT',
       'مباشر',
     };
     if (liveSet.contains(s)) return 'LIVE';
 
     if (s == 'HT' || s == 'HALF_TIME' || s == 'استراحة') return 'HT';
 
+    final hasScores = homeScore != null && awayScore != null;
+    final now = DateTime.now();
+
+    if (date != null) {
+      final dLocal = date.toLocal();
+      final isPastDay = DateTime(dLocal.year, dLocal.month, dLocal.day)
+          .isBefore(DateTime(now.year, now.month, now.day));
+
+      // يوم سابق + نتيجة = انتهت (حتى لو المصدر أرسل NS)
+      if (isPastDay && hasScores) {
+        return 'FT';
+      }
+
+      // يوم سابق ومضى أكثر من ساعتين من موعد المباراة
+      if (isPastDay &&
+          dLocal.isBefore(now.subtract(const Duration(hours: 2))) &&
+          s != 'PST' &&
+          s != 'CANC' &&
+          s != 'SUSP' &&
+          s != 'TBD') {
+        // لو في نتيجة نعرض FT، وإلا أيضاً FT للعرض مع '-'
+        return 'FT';
+      }
+
+      // نفس اليوم: موعد المباراة مضى بأكثر من 2.5 ساعة وفيها نتيجة
+      if (hasScores &&
+          dLocal.isBefore(now.subtract(const Duration(hours: 2, minutes: 30))) &&
+          (s == 'NS' ||
+              s == 'TBD' ||
+              s == 'SCHEDULED' ||
+              s == 'NOT STARTED' ||
+              s.isEmpty)) {
+        return 'FT';
+      }
+    }
+
     if (s.isEmpty) {
-      if (homeScore != null && awayScore != null && date != null) {
-        final now = DateTime.now();
+      if (hasScores && date != null) {
         final dLocal = date.toLocal();
         final isPastDay = DateTime(dLocal.year, dLocal.month, dLocal.day)
             .isBefore(DateTime(now.year, now.month, now.day));
         if (isPastDay) return 'FT';
       }
+      return 'NS';
+    }
+
+    if (s == 'NS' ||
+        s == 'TBD' ||
+        s == 'SCHEDULED' ||
+        s == 'NOT STARTED' ||
+        s == 'لم تبدأ') {
       return 'NS';
     }
 
@@ -308,8 +405,9 @@ class FootballMatch {
   static int? _nullableInt(dynamic value) {
     if (value == null) return null;
     if (value is int) return value;
+    if (value is num) return value.toInt();
     final str = value.toString().trim();
-    if (str.isEmpty || str.toLowerCase() == 'null') return null;
+    if (str.isEmpty || str.toLowerCase() == 'null' || str == '-') return null;
     return int.tryParse(str);
   }
 
