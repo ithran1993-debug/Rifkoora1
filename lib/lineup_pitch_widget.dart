@@ -1,8 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-import 'match_details_screen.dart'; // MatchLineupData
-
 /// نموذج بيانات لاعب واحد في التشكيلة أو دكة البدلاء
 class LineupPlayer {
   final String name;
@@ -40,21 +38,24 @@ class TeamLineupModel {
     this.isConfirmed = false,
   });
 
-  /// تحويل من MatchLineupData (أسماء نصية مثل "#10 Salah")
-  factory TeamLineupModel.fromMatchLineupData({
+  /// تحويل من حقول التشكيلة النصية (مثل MatchLineupData)
+  factory TeamLineupModel.fromFields({
     required String teamName,
-    required MatchLineupData data,
+    required String formation,
+    required List<String> startXI,
+    required List<String> substitutes,
+    bool isConfirmed = false,
     String coachName = '',
     String? coachPhotoUrl,
   }) {
     return TeamLineupModel(
       teamName: teamName,
-      formation: data.formation.trim().isEmpty ? '' : data.formation.trim(),
+      formation: formation.trim(),
       coachName: coachName.trim().isEmpty ? 'غير محدد' : coachName.trim(),
       coachPhotoUrl: coachPhotoUrl,
-      startingXI: data.startXI.map(_parsePlayerString).toList(),
-      substitutes: data.substitutes.map(_parsePlayerString).toList(),
-      isConfirmed: data.isConfirmed,
+      startingXI: startXI.map(_parsePlayerString).toList(),
+      substitutes: substitutes.map(_parsePlayerString).toList(),
+      isConfirmed: isConfirmed,
     );
   }
 
