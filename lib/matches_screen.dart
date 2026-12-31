@@ -736,29 +736,30 @@ class _MatchesScreenState extends State<MatchesScreen>
     final status = _effectiveStatus(match);
     final hasScores = match.homeScore != null && match.awayScore != null;
 
-    // إذا وصلت نتيجة رقمية نعرضها (إلا إذا المباراة لم تبدأ فعلياً اليوم)
-    if (hasScores && (status == 'FT' || status == 'LIVE' || status == 'HT')) {
-      if (status == 'HT') {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildScore(homeScore, awayScore),
-            const SizedBox(height: 5),
-            _buildBadge('استراحة', breakColor, breakColor),
-          ],
-        );
-      }
-      if (status == 'LIVE') {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildScore(homeScore, awayScore),
-            const SizedBox(height: 4),
-            _buildLiveCircle(match.elapsed),
-          ],
-        );
-      }
-      // FT أو أي حالة منتهية
+    if (status == 'HT') {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildScore(homeScore, awayScore),
+          const SizedBox(height: 5),
+          _buildBadge('استراحة', breakColor, breakColor),
+        ],
+      );
+    }
+
+    if (status == 'LIVE') {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildScore(homeScore, awayScore),
+          const SizedBox(height: 4),
+          _buildLiveCircle(match.elapsed),
+        ],
+      );
+    }
+
+    // منتهية: دائماً نعرض "انتهى" + النتيجة (أو - إن لم تصل)
+    if (status == 'FT') {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -772,28 +773,22 @@ class _MatchesScreenState extends State<MatchesScreen>
       );
     }
 
-    // نتيجة موجودة لكن الحالة ما زالت NS (بيانات ناقصة) → اعرض النتيجة
-    if (hasScores && status != 'NS' && status != 'TBD') {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('انتهى', style: TextStyle(color: mutedTextColor, fontSize: 10)),
-          const SizedBox(height: 3),
-          _buildScore(homeScore, awayScore),
-        ],
-      );
-    }
+    // نتيجة موجودة + يوم سابق أو مضى وقت المباراة → اعرضها
     if (hasScores) {
-      // hasScores + NS: يوم سابق غالباً
       final local = match.date.toLocal();
       final now = DateTime.now();
       final isPast = DateTime(local.year, local.month, local.day)
           .isBefore(DateTime(now.year, now.month, now.day));
-      if (isPast || local.isBefore(now.subtract(const Duration(hours: 2)))) {
+      if (isPast ||
+          local.isBefore(now.subtract(const Duration(hours: 2))) ||
+          status != 'NS') {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('انتهى', style: TextStyle(color: mutedTextColor, fontSize: 10)),
+            Text(
+              'انتهى',
+              style: TextStyle(color: mutedTextColor, fontSize: 10),
+            ),
             const SizedBox(height: 3),
             _buildScore(homeScore, awayScore),
           ],
