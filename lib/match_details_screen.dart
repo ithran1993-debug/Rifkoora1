@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'match_model.dart';
 import 'football_translations.dart';
+import 'lineup_tab_view.dart';
 
 class MatchEventItem {
   final String minute;
@@ -534,190 +535,61 @@ class _LineupsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final homeName = FootballTranslations.team(match.homeTeam);
-    final awayName = FootballTranslations.team(match.awayTeam);
+    return FutureBuilder<Map<String, MatchLineupData>>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: cardColor,
-            borderRadius: BorderRadius.circular(28),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: _TeamSegmentBtn(
-                  label: homeName,
-                  selected: selectedIndex == 0,
-                  onTap: () => onSelectTeam(0),
-                ),
-              ),
-              Expanded(
-                child: _TeamSegmentBtn(
-                  label: awayName,
-                  selected: selectedIndex == 1,
-                  onTap: () => onSelectTeam(1),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        FutureBuilder<Map<String, MatchLineupData>>(
-          future: future,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
+        final data = snapshot.data ?? const <String, MatchLineupData>{};
+        final homeData = data['home'];
+        final awayData = data['away'];
 
-            final data = snapshot.data ?? const <String, MatchLineupData>{};
-            final key = selectedIndex == 0 ? 'home' : 'away';
-            final lineup = data[key];
+        final hasAny = (homeData != null &&
+                (homeData.startXI.isNotEmpty ||
+                    homeData.substitutes.isNotEmpty ||
+                    homeData.formation.trim().isNotEmpty)) ||
+            (awayData != null &&
+                (awayData.startXI.isNotEmpty ||
+                    awayData.substitutes.isNotEmpty ||
+                    awayData.formation.trim().isNotEmpty));
 
-            final hasStartXI = lineup != null && lineup.startXI.isNotEmpty;
-            final hasSubs = lineup != null && lineup.substitutes.isNotEmpty;
-            final hasAnyData = hasStartXI ||
-                hasSubs ||
-                (lineup != null && lineup.formation.trim().isNotEmpty);
+        if (!hasAny) {
+          return const _EmptyState(
+            text: 'لم تُعلن التشكيلة بعد (رسمية أو متوقعة).',
+          );
+        }
 
-            if (!hasAnyData) {
-              return Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const _EmptyState(
-                  text: 'لم تُعلن التشكيلة بعد (رسمية أو متوقعة).',
-                ),
-              );
-            }
+        final empty = const MatchLineupData(
+          formation: '',
+          startXI: [],
+          substitutes: [],
+        );
 
-            final isConfirmed = lineup!.isConfirmed;
-            final titleLabel =
-                isConfirmed ? 'التشكيلة الأساسية' : 'التشكيلة المتوقعة';
+        final h = homeData ?? empty;
+        final a = awayData ?? empty;
+        final home = TeamLineupModel.fromFields(
+          teamName: FootballTranslations.team(match.homeTeam),
+          formation: h.formation,
+          startXI: h.startXI,
+          substitutes: h.substitutes,
+          isConfirmed: h.isConfirmed,
+        );
+        final away = TeamLineupModel.fromFields(
+          teamName: FootballTranslations.team(match.awayTeam),
+          formation: a.formation,
+          startXI: a.startXI,
+          substitutes: a.substitutes,
+          isConfirmed: a.isConfirmed,
+        );
 
-            return Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: cardColor,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'الخطة: ${lineup.formation.isEmpty ? "غير محددة" : lineup.formation}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: isConfirmed
-                              ? const Color(0xFF0A84FF).withValues(alpha: 0.15)
-                              : Colors.orange.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          isConfirmed ? 'رسمية' : 'متوقعة',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: isConfirmed
-                                ? const Color(0xFF0A84FF)
-                                : Colors.orange.shade800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  if (hasStartXI) ...[
-                    Text(
-                      titleLabel,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w600, fontSize: 13),
-                    ),
-                    const SizedBox(height: 6),
-                    ...lineup.startXI.map((p) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Text('• $p'),
-                        )),
-                  ],
-                  if (hasSubs) ...[
-                    if (hasStartXI) const Divider(height: 24),
-                    const Text(
-                      'البدلاء',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 8),
-                    ...lineup.substitutes.map((p) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Text('- $p'),
-                        )),
-                  ],
-                  if (!hasStartXI && !hasSubs)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: Text(
-                        'تم الإعلان عن الخطة فقط، الأسماء لم تصل بعد.',
-                        style: TextStyle(fontSize: 13, color: Colors.grey),
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class _TeamSegmentBtn extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _TeamSegmentBtn({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(24),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFF0A84FF) : Colors.transparent,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: selected ? Colors.white : null,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
+        return LineupTabView(
+          homeTeam: home,
+          awayTeam: away,
+          activePillColor: const Color(0xFF0A84FF),
+        );
+      },
     );
   }
 }
