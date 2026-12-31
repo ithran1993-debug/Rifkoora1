@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+import 'match_details_screen.dart'; // MatchLineupData
+
 /// نموذج بيانات لاعب واحد في التشكيلة أو دكة البدلاء
 class LineupPlayer {
   final String name;
@@ -21,11 +23,12 @@ class LineupPlayer {
 /// نموذج تشكيلة فريق كامل
 class TeamLineupModel {
   final String teamName;
-  final String formation; // مثال: '4-2-3-1'
+  final String formation;
   final String coachName;
   final String? coachPhotoUrl;
-  final List<LineupPlayer> startingXI; // بالترتيب: حارس، دفاع، وسط، هجوم
+  final List<LineupPlayer> startingXI;
   final List<LineupPlayer> substitutes;
+  final bool isConfirmed;
 
   const TeamLineupModel({
     required this.teamName,
@@ -34,7 +37,63 @@ class TeamLineupModel {
     this.coachPhotoUrl,
     required this.startingXI,
     this.substitutes = const [],
+    this.isConfirmed = false,
   });
+
+  /// تحويل من MatchLineupData (أسماء نصية مثل "#10 Salah")
+  factory TeamLineupModel.fromMatchLineupData({
+    required String teamName,
+    required MatchLineupData data,
+    String coachName = '',
+    String? coachPhotoUrl,
+  }) {
+    return TeamLineupModel(
+      teamName: teamName,
+      formation: data.formation.trim().isEmpty ? '' : data.formation.trim(),
+      coachName: coachName.trim().isEmpty ? 'غير محدد' : coachName.trim(),
+      coachPhotoUrl: coachPhotoUrl,
+      startingXI: data.startXI.map(_parsePlayerString).toList(),
+      substitutes: data.substitutes.map(_parsePlayerString).toList(),
+      isConfirmed: data.isConfirmed,
+    );
+  }
+
+  /// "#10 Mohamed Salah" أو "Mohamed Salah" أو "لاعب #12"
+  static LineupPlayer _parsePlayerString(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) {
+      return const LineupPlayer(name: 'لاعب');
+    }
+
+    // #10 Name
+    final hashNum = RegExp(r'^#\s*(\d+)\s+(.+)$').firstMatch(s);
+    if (hashNum != null) {
+      return LineupPlayer(
+        number: int.tryParse(hashNum.group(1)!),
+        name: hashNum.group(2)!.trim(),
+      );
+    }
+
+    // 10. Name  أو  10 - Name
+    final dotted = RegExp(r'^(\d+)\s*[.\-–]\s*(.+)$').firstMatch(s);
+    if (dotted != null) {
+      return LineupPlayer(
+        number: int.tryParse(dotted.group(1)!),
+        name: dotted.group(2)!.trim(),
+      );
+    }
+
+    // Name (#10)
+    final trailing = RegExp(r'^(.+?)\s*\(#?\s*(\d+)\s*\)$').firstMatch(s);
+    if (trailing != null) {
+      return LineupPlayer(
+        name: trailing.group(1)!.trim(),
+        number: int.tryParse(trailing.group(2)!),
+      );
+    }
+
+    return LineupPlayer(name: s);
+  }
 }
 
 /// واجهة تبويب "التشكيلة" داخل صفحة تفاصيل المباراة
@@ -77,7 +136,34 @@ class _LineupTabViewState extends State<LineupTabView> {
               activeColor: widget.activePillColor,
               onChanged: (isHome) => setState(() => _showHome = isHome),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
+            // شارة متوقعة / أساسية
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: selectedTeam.isConfirmed
+                      ? const Color(0xFF1E88E5).withValues(alpha: 0.15)
+                      : Colors.orange.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  selectedTeam.isConfirmed
+                      ? 'التشكيلة الأساسية'
+                      : 'التشكيلة المتوقعة',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: selectedTeam.isConfirmed
+                        ? const Color(0xFF1E88E5)
+                        : Colors.orange.shade800,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             _FootballPitchCard(team: selectedTeam),
             const SizedBox(height: 14),
             _CoachCard(
@@ -99,7 +185,6 @@ class _LineupTabViewState extends State<LineupTabView> {
   }
 }
 
-/// شريط التبديل بين الفريقين (الاتحاد / التعاون)
 class _TeamSwitcher extends StatelessWidget {
   final String homeName;
   final String awayName;
@@ -202,13 +287,11 @@ class _SwitcherButton extends StatelessWidget {
   }
 }
 
-/// بطاقة أرضية الملعب وتوزيع اللاعبين حسب الخطة
 class _FootballPitchCard extends StatelessWidget {
   final TeamLineupModel team;
 
   const _FootballPitchCard({required this.team});
 
-  /// تقسيم الـ 11 لاعباً إلى صفوف (المهاجم بالأعلى والحارس بالأسفل)
   List<List<LineupPlayer>> _buildFormationRows() {
     if (team.startingXI.isEmpty) return [];
 
@@ -306,7 +389,6 @@ class _FootballPitchCard extends StatelessWidget {
                 bottom: 12,
                 left: 12,
                 child: Directionality(
-                  // يمنع انعكاس أرقام الخطة مثل 1-3-2-4 في وضع RTL
                   textDirection: TextDirection.ltr,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -336,7 +418,6 @@ class _FootballPitchCard extends StatelessWidget {
   }
 }
 
-/// عنصر اللاعب (صورة دائرية + رقم القميص + شارة التقييم + الاسم)
 class _PlayerNode extends StatelessWidget {
   final LineupPlayer player;
 
@@ -449,7 +530,6 @@ class _PlayerNode extends StatelessWidget {
   }
 }
 
-/// رسام خطوط أرضية الملعب
 class _FootballPitchPainter extends CustomPainter {
   const _FootballPitchPainter();
 
@@ -458,14 +538,12 @@ class _FootballPitchPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    // لون العشب الأساسي مع تقليمات خفيفة
     const stripeCount = 10;
     final stripeH = h / stripeCount;
     for (int i = 0; i < stripeCount; i++) {
       final paint = Paint()
-        ..color = i.isEven
-            ? const Color(0xFF337B56)
-            : const Color(0xFF38825B);
+        ..color =
+            i.isEven ? const Color(0xFF337B56) : const Color(0xFF38825B);
       canvas.drawRect(Rect.fromLTWH(0, i * stripeH, w, stripeH), paint);
     }
 
@@ -482,15 +560,11 @@ class _FootballPitchPainter extends CustomPainter {
     final cx = w / 2;
     final cy = h / 2;
 
-    // الإطار الخارجي
     canvas.drawRect(Rect.fromLTWH(m, m, w - m * 2, h - m * 2), linePaint);
-
-    // خط المنتصف والدائرة الوسطية
     canvas.drawLine(Offset(m, cy), Offset(w - m, cy), linePaint);
     canvas.drawCircle(Offset(cx, cy), w * 0.135, linePaint);
     canvas.drawCircle(Offset(cx, cy), 3, dotPaint);
 
-    // أبعاد منطقتي الجزاء
     final penW = w * 0.56;
     final penH = h * 0.155;
     final goalBoxW = w * 0.28;
@@ -498,15 +572,9 @@ class _FootballPitchPainter extends CustomPainter {
     final spotOffset = h * 0.11;
     final arcRadius = w * 0.105;
 
-    // منطقة الجزاء العلوية
+    canvas.drawRect(Rect.fromLTWH(cx - penW / 2, m, penW, penH), linePaint);
     canvas.drawRect(
-      Rect.fromLTWH(cx - penW / 2, m, penW, penH),
-      linePaint,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(cx - goalBoxW / 2, m, goalBoxW, goalBoxH),
-      linePaint,
-    );
+        Rect.fromLTWH(cx - goalBoxW / 2, m, goalBoxW, goalBoxH), linePaint);
     final topSpot = Offset(cx, m + spotOffset);
     canvas.drawCircle(topSpot, 2.5, dotPaint);
 
@@ -515,11 +583,8 @@ class _FootballPitchPainter extends CustomPainter {
     canvas.drawCircle(topSpot, arcRadius, linePaint);
     canvas.restore();
 
-    // منطقة الجزاء السفلية
     canvas.drawRect(
-      Rect.fromLTWH(cx - penW / 2, h - m - penH, penW, penH),
-      linePaint,
-    );
+        Rect.fromLTWH(cx - penW / 2, h - m - penH, penW, penH), linePaint);
     canvas.drawRect(
       Rect.fromLTWH(cx - goalBoxW / 2, h - m - goalBoxH, goalBoxW, goalBoxH),
       linePaint,
@@ -532,7 +597,6 @@ class _FootballPitchPainter extends CustomPainter {
     canvas.drawCircle(bottomSpot, arcRadius, linePaint);
     canvas.restore();
 
-    // أقواس الركنيات
     const cornerR = 10.0;
     canvas.drawArc(
       Rect.fromCircle(center: const Offset(m, m), radius: cornerR),
@@ -568,7 +632,6 @@ class _FootballPitchPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// بطاقة المدرب
 class _CoachCard extends StatelessWidget {
   final String coachName;
   final String? coachPhotoUrl;
@@ -641,7 +704,6 @@ class _CoachCard extends StatelessWidget {
   }
 }
 
-/// قسم دكة البدلاء
 class _BenchSection extends StatelessWidget {
   final List<LineupPlayer> substitutes;
   final bool isDark;
@@ -757,7 +819,6 @@ class _BenchSection extends StatelessWidget {
   }
 }
 
-/// صورة اللاعب مع بديل آمن عند عدم توفر الصورة
 class _PlayerAvatar extends StatelessWidget {
   final String? imageUrl;
   final double radius;
