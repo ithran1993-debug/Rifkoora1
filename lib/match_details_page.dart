@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'app_config.dart';
+import 'lineup_tab_view.dart';
 
 class MatchDetailsPage extends StatefulWidget {
   final dynamic match;
@@ -892,202 +893,85 @@ class _MatchDetailsPageState extends State<MatchDetailsPage> {
     final m = _asMap(widget.match);
     final lineups = _extractLineupsSource(d, m);
     final isPredicted = _isPredictedLineup(d, m, lineups);
-    final teamData = _extractTeamLineup(lineups, _selectedHomeLineup);
 
-    final players = _extractMapsByKeys(
-      teamData,
-      const ['starters', 'startXI', 'startingXI', 'lineup', 'players'],
+    TeamLineupModel buildTeam(bool isHome) {
+      final teamData = _extractTeamLineup(lineups, isHome);
+      final players = _extractMapsByKeys(
+        teamData,
+        const ['starters', 'startXI', 'startingXI', 'lineup', 'players'],
+      );
+      final bench = _extractMapsByKeys(
+        teamData,
+        const ['bench', 'substitutes', 'subs'],
+      );
+      final formation = _pickFirstNonEmpty([teamData['formation']]);
+      final coachName = _extractCoachName(teamData, lineups);
+      final coachPhoto = _extractCoachPhoto(teamData, lineups);
+
+      // الحارس أولاً: position==1 أو pitchY الأعلى/الأدنى حسب البيانات
+      final starters = players.map(_mapToLineupPlayer).toList();
+      starters.sort((a, b) {
+        // إن وُجد position رقمي في المصدر نفضّل حارس أولاً عبر الاسم/الترتيب الأصلي
+        return 0;
+      });
+
+      // إعادة ترتيب تقريبية: إن كان أول لاعب ليس حارساً والبيانات من 365
+      // ApiService يضع الحارس غالباً أولاً بعد sort بـ position/pitchY
+      final ordered = List<LineupPlayer>.from(starters);
+
+      return TeamLineupModel(
+        teamName: _pickFirstNonEmpty([
+          isHome ? m['home'] : m['away'],
+        ], fallback: isHome ? 'المضيف' : 'الضيف'),
+        formation: formation,
+        coachName: coachName.isEmpty ? 'غير محدد' : coachName,
+        coachPhotoUrl: coachPhoto.isEmpty ? null : coachPhoto,
+        startingXI: ordered,
+        substitutes: bench.map(_mapToLineupPlayer).toList(),
+        isConfirmed: !isPredicted,
+      );
+    }
+
+    final homeTeam = buildTeam(true);
+    final awayTeam = buildTeam(false);
+
+    final hasAny = homeTeam.startingXI.isNotEmpty ||
+        awayTeam.startingXI.isNotEmpty ||
+        homeTeam.formation.isNotEmpty ||
+        awayTeam.formation.isNotEmpty;
+
+    if (!hasAny) {
+      return const Center(
+        child: Text(
+          'لا توجد تشكيلة متاحة.',
+          style: TextStyle(color: _muted),
+        ),
+      );
+    }
+
+    return LineupTabView(
+      homeTeam: homeTeam,
+      awayTeam: awayTeam,
+      activePillColor: _accent,
     );
-    final bench = _extractMapsByKeys(
-      teamData,
-      const ['bench', 'substitutes', 'subs'],
-    );
+  }
 
-    final formation = _pickFirstNonEmpty([teamData['formation']]);
-    final coachName = _extractCoachName(teamData, lineups);
-    final coachPhoto = _extractCoachPhoto(teamData, lineups);
-
-    return Column(
-      children: [
-        // اختيار الفريق
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => setState(() => _selectedHomeLineup = true),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    decoration: BoxDecoration(
-                      color: _selectedHomeLineup ? _accent : _card,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: _selectedHomeLineup ? _accent : _border,
-                      ),
-                    ),
-                    child: Text(
-                      _pickFirstNonEmpty([m['home']], fallback: 'المضيف'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: _selectedHomeLineup ? Colors.white : _muted,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => setState(() => _selectedHomeLineup = false),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    decoration: BoxDecoration(
-                      color: !_selectedHomeLineup ? _accent : _card,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: !_selectedHomeLineup ? _accent : _border,
-                      ),
-                    ),
-                    child: Text(
-                      _pickFirstNonEmpty([m['away']], fallback: 'الضيف'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: !_selectedHomeLineup ? Colors.white : _muted,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // الخطة + متوقعة / رسمية
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-          child: Row(
-            children: [
-              if (formation.isNotEmpty)
-                Expanded(
-                  child: Text(
-                    'الخطة: $formation',
-                    style: const TextStyle(
-                      color: _gold,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                )
-              else
-                const Spacer(),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isPredicted
-                      ? Colors.orange.withValues(alpha: 0.18)
-                      : _accent.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  isPredicted ? 'تشكيلة متوقعة' : 'التشكيلة الأساسية',
-                  style: TextStyle(
-                    color: isPredicted ? Colors.orange.shade300 : _accent,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // المدرب
-        if (coachName.isNotEmpty)
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: _card,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _border),
-            ),
-            child: Row(
-              children: [
-                _playerAvatar(coachPhoto, radius: 18, iconSize: 18),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      coachName,
-                      style: TextStyle(
-                        color: widget.isDark ? Colors.white : Colors.black87,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const Text(
-                      'المدرب',
-                      style: TextStyle(color: _muted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-        // القائمة
-        Expanded(
-          child: (players.isEmpty && bench.isEmpty)
-              ? const Center(
-                  child: Text(
-                    'لا توجد تشكيلة متاحة.',
-                    style: TextStyle(color: _muted),
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
-                  children: [
-                    if (players.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          isPredicted
-                              ? 'التشكيلة المتوقعة'
-                              : 'التشكيلة الأساسية',
-                          style: const TextStyle(
-                            color: _gold,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      ...players.map((p) => _buildPlayerTile(p)),
-                    ],
-                    if (bench.isNotEmpty) ...[
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 10),
-                        child: Text(
-                          'البدلاء',
-                          style: TextStyle(
-                            color: _muted,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      ...bench.map((p) => _buildPlayerTile(p)),
-                    ],
-                  ],
-                ),
-        ),
-      ],
+  LineupPlayer _mapToLineupPlayer(Map<String, dynamic> p) {
+    final name = _pickFirstNonEmpty([p['name'], p['playerName']], fallback: 'لاعب');
+    final numStr = _pickFirstNonEmpty([p['number'], p['jerseyNumber'], p['jersey']]);
+    final ratingStr = _pickFirstNonEmpty([p['rating'], p['ranking']]);
+    double? rating;
+    if (ratingStr.isNotEmpty) {
+      rating = double.tryParse(ratingStr.replaceAll(',', '.'));
+    }
+    final photo = _pickFirstNonEmpty([p['photo'], p['image'], p['avatar']]);
+    final pos = _positionLabel(p['pos'] ?? p['position']);
+    return LineupPlayer(
+      name: name,
+      number: int.tryParse(numStr.replaceAll(RegExp(r'[^0-9]'), '')),
+      photoUrl: photo.isEmpty ? null : photo,
+      rating: rating,
+      position: pos.isEmpty ? null : pos,
     );
   }
 
